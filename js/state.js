@@ -32,7 +32,8 @@ const state = {
   targetVotes: { ...PRESETS.base2023 },
   selectedProvinceId: 34, // Varsayılan: İstanbul
   seatSystem: 'dhondt',   // 'dhondt' | 'milliBakiye'
-  thresholdEnabled: true, // %7 seçim barajı
+  thresholdEnabled: true, // Seçim barajı açık/kapalı
+  thresholdPct: 7,        // Seçim barajı (%)
   alliances: [],          // [{ id, name, color, members: ['akp', 'mhp', ...] }]
   allianceMode: 'allianceSeats', // 'thresholdOnly' (2023) | 'allianceSeats' (2018 ortak havuz)
   nextAllianceSeq: 1,

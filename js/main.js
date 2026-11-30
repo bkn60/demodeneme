@@ -229,8 +229,6 @@ function setPartyColor(partyId, hexColor, finalize = false) {
   if (!party || !/^#[0-9a-f]{6}$/i.test(String(hexColor || ''))) return;
   party.color = hexColor.toUpperCase();
 
-  const rangeEl = document.querySelector(`[data-party-range="${partyId}"]`);
-  if (rangeEl) rangeEl.style.accentColor = party.color;
 
   // Sol paneldeki oy grupları & ittifak parti rozet noktalarını yeniden çizmeden anlık güncelle (picker açık kalır)
   document.querySelectorAll(`[data-party-id="${partyId}"] span.rounded-full`).forEach((dot) => {
@@ -1116,7 +1114,19 @@ function handleDistrictDataFileUpload(file) {
   reader.readAsText(file, 'utf-8');
 }
 
+/**
+ * Diğer = 100 − (Diğer dışındaki aktif partilerin toplamı). Elle girilemez.
+ * Toplam 100'ü aşarsa Diğer 0 olur.
+ */
+function syncDigerRemainder() {
+  const others = getActiveParties()
+    .filter((p) => p.id !== 'diger')
+    .reduce((acc, p) => acc + Math.max(0, Number(state.targetVotes[p.id]) || 0), 0);
+  state.targetVotes.diger = Number(Math.max(0, 100 - others).toFixed(2));
+}
+
 function recomputeAndRender(activeInputPartyId = null) {
+  syncDigerRemainder();
   state.baseSeats = computeBaselineSeats(
     state.thresholdEnabled,
     state.seatSystem,
@@ -1160,8 +1170,25 @@ function bindAllEvents() {
 
   document.getElementById('thresholdToggle').addEventListener('change', (e) => {
     state.thresholdEnabled = e.target.checked;
+    const pctEl = document.getElementById('thresholdPctInput');
+    if (pctEl) pctEl.disabled = !state.thresholdEnabled;
     recomputeAndRender();
   });
+
+  const thresholdPctInput = document.getElementById('thresholdPctInput');
+  if (thresholdPctInput) {
+    thresholdPctInput.addEventListener('input', () => {
+      const raw = String(thresholdPctInput.value).replace(',', '.');
+      if (raw.trim() === '') return;
+      const v = Number(raw);
+      if (!Number.isFinite(v)) return;
+      state.thresholdPct = Math.max(0, Math.min(50, v));
+      recomputeAndRender();
+    });
+    thresholdPctInput.addEventListener('change', () => {
+      thresholdPctInput.value = String(state.thresholdPct);
+    });
+  }
 
   // Hazır senaryo butonları
   document.querySelectorAll('.preset-btn').forEach((btn) => {

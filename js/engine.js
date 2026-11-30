@@ -3,6 +3,11 @@
 /*************************************************************************
  * 5. İTTİFAK BİRİM OLUŞTURUCU, SPFA MIN-COST MAX-FLOW & MİLLİ BAKİYE MOTORU
  *************************************************************************/
+function getThresholdPct() {
+  const v = Number(state?.thresholdPct);
+  return Number.isFinite(v) && v >= 0 ? v : 7;
+}
+
 function buildElectionEntities(nationalPctObj, thresholdEnabled, alliances, allianceMode) {
   const activeParties = typeof getActiveParties === 'function' ? getActiveParties() : PARTIES;
   const activeSet = new Set(activeParties.map((p) => p.id));
@@ -25,7 +30,7 @@ function buildElectionEntities(nationalPctObj, thresholdEnabled, alliances, alli
         color: all.color,
         members: cleanMembers,
         totalPct,
-        passedThreshold: !thresholdEnabled || totalPct >= 7.0,
+        passedThreshold: !thresholdEnabled || totalPct >= getThresholdPct(),
       });
     }
   }
@@ -37,7 +42,7 @@ function buildElectionEntities(nationalPctObj, thresholdEnabled, alliances, alli
     if (p.id === 'diger') return false;
     if (!thresholdEnabled) return true;
     const ownPct = Number(nationalPctObj[p.id]) || 0;
-    if (ownPct >= 7.0) return true;
+    if (ownPct >= getThresholdPct()) return true;
     const allId = memberToAlliance[p.id];
     if (allId && allianceById[allId]?.passedThreshold) return true;
     return false;

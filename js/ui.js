@@ -78,7 +78,7 @@ function buildPartyControlsOnce() {
       const tVal = Number(state.targetVotes[p.id] ?? bVal) || 0;
       const removeBtn =
         p.id === 'diger'
-          ? `<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-200/80 text-slate-500 shrink-0" title="Pasif partiler bu havuzda sayılır">Sabit</span>`
+          ? `<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-200/80 text-slate-500 shrink-0" title="Otomatik hesaplanır: 100 − diğer partilerin toplamı. Pasif partiler de bu havuzda sayılır.">Oto</span>`
           : `<button
               type="button"
               data-party-deactivate="${p.id}"
@@ -112,38 +112,22 @@ function buildPartyControlsOnce() {
               step="0.1"
               data-party-num="${p.id}"
               value="${tVal.toFixed(1)}"
-              class="w-16 px-1.5 py-0.5 text-right text-xs font-bold text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
+              ${p.id === 'diger' ? 'readonly tabindex="-1" title="Otomatik: 100 − diğer partilerin toplamı"' : ''}
+              class="w-16 px-1.5 py-0.5 text-right text-xs font-bold border rounded-lg focus:outline-none ${p.id === 'diger' ? 'text-slate-500 bg-slate-100 border-slate-200 cursor-not-allowed' : 'text-slate-900 bg-white border-slate-300 focus:ring-2 focus:ring-slate-900'}"
             />
             <span data-party-sim="${p.id}" class="text-[10px] font-bold text-indigo-800 bg-indigo-50 border border-indigo-200/70 px-1.5 py-0.5 rounded-md w-12 text-right" title="Simülasyonda çıkan ülke geneli oy oranı"></span>
             ${removeBtn}
           </div>
         </div>
-        <input
-          type="range"
-          min="0"
-          max="65"
-          step="0.1"
-          data-party-range="${p.id}"
-          value="${tVal.toFixed(1)}"
-          class="w-full h-1.5 bg-slate-200 rounded-lg cursor-pointer"
-          style="accent-color:${p.color}"
-        />
       </div>
     `;
     })
     .join('');
 
-  container.querySelectorAll('[data-party-range]').forEach((sl) => {
-    sl.addEventListener('input', () => {
-      const pid = sl.getAttribute('data-party-range');
-      state.targetVotes[pid] = Math.max(0, Number(sl.value) || 0);
-      recomputeAndRender(pid);
-    });
-  });
-
   container.querySelectorAll('[data-party-num]').forEach((inp) => {
     inp.addEventListener('input', () => {
       const pid = inp.getAttribute('data-party-num');
+      if (pid === 'diger') return;
       const v = Math.max(0, Math.min(100, Number(inp.value) || 0));
       state.targetVotes[pid] = v;
       recomputeAndRender(pid);
@@ -187,17 +171,12 @@ function updatePartyControlsUI(activeInputPartyId = null) {
   const effNatBase = sim.effectiveNationalBase || computeEffectiveNationalBase();
 
   for (const p of activeParties) {
-    const rangeEl = document.querySelector(`[data-party-range="${p.id}"]`);
     const numEl = document.querySelector(`[data-party-num="${p.id}"]`);
     const simEl = document.querySelector(`[data-party-sim="${p.id}"]`);
     const baseEl = document.querySelector(`[data-party-base-lbl="${p.id}"]`);
     const bEl = document.querySelector(`[data-party-badge="${p.id}"]`);
     const colorEl = document.querySelector(`[data-party-color="${p.id}"]`);
 
-    if (rangeEl) {
-      rangeEl.value = (state.targetVotes[p.id] || 0).toFixed(1);
-      rangeEl.style.accentColor = p.color;
-    }
     if (colorEl && colorEl.value.toLowerCase() !== p.color.toLowerCase()) {
       colorEl.value = p.color;
     }
@@ -548,7 +527,7 @@ function renderAlliancesUI() {
       const activeAllMembers = all.members.filter((m) => isPartyActive(m));
       const totalPct = activeAllMembers.reduce((acc, m) => acc + (sim.weightedNational[m] || 0), 0);
       const totalMV = activeAllMembers.reduce((acc, m) => acc + (sim.seatsTotal[m] || 0), 0);
-      const passed = !state.thresholdEnabled || totalPct >= 7.0;
+      const passed = !state.thresholdEnabled || totalPct >= getThresholdPct();
       const badgeCls = passed
         ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
         : 'bg-rose-50 text-rose-800 border-rose-200';
