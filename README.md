@@ -11,10 +11,11 @@ Bu deneme sürümü, önceki tüm özellikleri (2023 Bazlı Kayıp-Paylaşım Sw
 2. **Tüm 81 İl İçin Seçili İl İlçe Haritası ve Verileri Paneli:**
    - Haritada veya 81 il tablosunda herhangi bir ile (veya 973 ilçe modunda bir ilçeye) tıklandığında o ilin yakınlaştırılabilir ilçe haritası, seçili ilçe detay tablosu ve ilçe-il IPF doğrulama tablosu açılır.
    - İstenirse üst çubuktaki **İlçe Paneli** kutucuğundan veya kartın sağ üstünden açılıp kapatılabilir.
-3. **Veri Durumu & CSV/JSON 2023 Veri İçe Aktarma:**
-   - **Tokat (60):** 14 Mayıs 2023 gerçek 12 ilçe verisiyle çalışır.
-   - **Diğer 80 İl:** Şimdilik o ilin 2023 baz ortalamasını kullanan **Yer Tutucu (Placeholder)** verilerle çalışır (İlçe Belirsizliği 0–100 kaydırıcısıyla anında ilçe farkları üretilip il hedefine IPF ile dengelenebilir).
-   - **📥 2023 Veri Yükle (CSV/JSON)** ve **📄 Şablon CSV** düğmeleriyle gerçek 2023 YSK ilçe sonuçları doğrudan tarayıcıdan yüklenebilir.
+3. **Gerçek 2023 İlçe Verileri (81 İl · 973 İlçe):**
+   - Tüm ilçeler 14 Mayıs 2023 28. Dönem Milletvekili Genel Seçimi yurt içi ilçe sonuçlarıyla (geçerli oy ve oy oranları) çalışır.
+   - Varsayılan partiler (AKP, CHP, MHP, İYİ, YSP/DEM, YRP, ZP, TİP, BBP) gerçek oy oranlarını alır; yalnız ittifaka verilen oylar ilçede ittifak üyelerine kendi oyları oranında dağıtılır. Kalan tüm oylar (bağımsızlar dahil) **Diğer** içindedir; eklenebilir partiler her ilçede **0,1** yer tutucu bazla başlar.
+   - Kaynak: YSK açık veri ilçe agregesi, [Türkiye Seçim Tarihi Atlası](https://hamikumbasar.github.io/turkiye-secim-haritasi/) üzerinden (CC BY-SA 4.0). Asıl kaynaklar: YSK, TÜİK.
+   - **📥 2023 Veri Yükle (CSV/JSON)** ve **📄 Şablon CSV** düğmeleriyle ilçe verileri tarayıcıdan değiştirilebilir.
 
 ## Çalıştırma
 
