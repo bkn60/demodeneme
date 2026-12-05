@@ -40,7 +40,7 @@ function renderAddPartyDrawer() {
 
   listEl.innerHTML = filtered
     .map((p) => {
-      const baseTxt = p.isPlaceholder ? '%0.1' : `%${p.base.toFixed(1)}`;
+      const baseTxt = `%${p.base.toFixed(2)}`;
       return `
         <button
           type="button"

@@ -70,7 +70,7 @@ const state = {
 };
 
 
-// 973 ilçenin tamamında (Tokat ve Erzurum dahil) yeni yer tutucu partiler için 0,1 baz değerini tamamla
+// 973 ilçenin tamamında baz değeri eksik partileri 0,01 ile tamamla (2023 sonucu olmayan partiler)
 (function hydratePlaceholderPartyDistrictBases() {
   const allDistData =
     typeof PROVINCE_DISTRICTS_DATA !== 'undefined'
@@ -83,9 +83,9 @@ const state = {
     const cfg = allDistData[pk];
     for (const d of cfg.districts || []) {
       if (!d.base) continue;
-      for (const pp of PLACEHOLDER_PARTIES) {
+      for (const pp of PARTIES) {
         if (d.base[pp.id] === undefined) {
-          d.base[pp.id] = 0.1;
+          d.base[pp.id] = 0.01;
         }
       }
     }
@@ -117,10 +117,10 @@ function getInactiveParties() {
 
 /**
  * Herhangi bir il veya ilçe için aktif partilere göre etkin baz oy dağılımını hesaplar:
- * - Pasif olan çekirdek (2023) partilerin baz oyları 'diger' havuzuna eklenir.
- * - Pasif olan yeni yer tutucu (0,1) partiler zaten 'diger' içinde sayılır.
- * - Aktif olan yeni yer tutucu (0,1) partilerin baz oyu (varsayılan 0,1; CSV ile yüklendiyse kendi değeri)
- *   'diger' havuzundan ayrılır (diger en az %0,05 taban korur, gerekirse satır toplamı %100'e ölçeklenir).
+ * - Ham bazda her parti kendi 2023 oyunu taşır (sonucu olmayan partiler 0,01); 'diger' yalnızca
+ *   hiçbir partiye eşlenmeyen oylardır (bağımsızlar, TKH, YP, GBP).
+ * - Pasif partilerin baz oyları 'diger' havuzuna eklenir; aktif partiler kendi bazını korur.
+ * - Satır toplamı %100'e ölçeklenir.
  */
 function computeEffectiveRegionBase(rawBase, activeIdsInput = null) {
   const activeIds = activeIdsInput || getActivePartyIds();
@@ -129,25 +129,19 @@ function computeEffectiveRegionBase(rawBase, activeIdsInput = null) {
 
   const out = {};
   let digerPool = Math.max(0, Number(rawBase?.diger) || 0);
-  let placeholderCarve = 0;
 
   for (const p of PARTIES) {
     if (p.id === 'diger') continue;
-    if (!p.isPlaceholder) {
-      const val = Math.max(0, Number(rawBase?.[p.id]) || 0);
-      if (activeSet.has(p.id)) {
-        out[p.id] = val;
-      } else {
-        digerPool += val;
-      }
-    } else if (activeSet.has(p.id)) {
-      const val = rawBase && rawBase[p.id] !== undefined ? Math.max(0, Number(rawBase[p.id]) || 0) : 0.1;
+    const raw = rawBase && rawBase[p.id] !== undefined ? Number(rawBase[p.id]) : 0.01;
+    const val = Math.max(0, Number.isFinite(raw) ? raw : 0);
+    if (activeSet.has(p.id)) {
       out[p.id] = val;
-      placeholderCarve += val;
+    } else {
+      digerPool += val;
     }
   }
 
-  out.diger = Math.max(0.05, digerPool - placeholderCarve);
+  out.diger = Math.max(0.01, digerPool);
 
   let sum = 0;
   for (const pid of activeIds) sum += out[pid] || 0;

@@ -365,12 +365,10 @@ function activateParty(partyId) {
 
   state.activePartyIds = getActivePartyIds().concat([partyId]);
   const newEffBase = computeEffectiveNationalBase();
-  const baseVal = Number((newEffBase[partyId] ?? party.base ?? 0.1).toFixed(2));
-  const curDiger = Math.max(0, Number(state.targetVotes.diger) || 0);
-  const deduct = Math.min(curDiger, baseVal);
+  const baseVal = Math.max(0.01, Number((newEffBase[partyId] ?? party.base ?? 0.01).toFixed(2)));
 
+  // Diğer, recomputeAndRender içinde otomatik olarak 100 − (diğer partiler) şeklinde yeniden hesaplanır
   state.targetVotes[partyId] = baseVal;
-  state.targetVotes.diger = Number(Math.max(0, curDiger - deduct).toFixed(2));
 
   if (!state.presTransfers[partyId]) state.presTransfers[partyId] = {};
   let trSum = 0;
@@ -393,7 +391,7 @@ function activateParty(partyId) {
   populateMapPartySelectorsOnce();
   populatePresidentialStaticSelectorsOnce();
   recomputeAndRender();
-  showToast(`${party.short} aktif partilere eklendi (Baz: %${baseVal.toFixed(1)}).`);
+  showToast(`${party.short} aktif partilere eklendi (Baz: %${baseVal.toFixed(2)}).`);
 }
 
 function deactivateParty(partyId) {
@@ -882,21 +880,12 @@ function applyPreset(presetName) {
     const activeIds = getActivePartyIds();
     const activeSet = new Set(activeIds);
     const nextTargets = Object.fromEntries(PARTIES.map((p) => [p.id, 0]));
-    let digerPool = Number(src.diger) || 0;
-    let placeholderCarve = 0;
-
+    // Senaryoda tanımlı aktif partiler senaryo değerini, senaryoda olmayan aktif eklenebilir partiler
+    // kendi 2023 ulusal bazını alır; Diğer recomputeAndRender içinde otomatik hesaplanır.
     for (const p of PARTIES) {
-      if (p.id === 'diger') continue;
-      if (!p.isPlaceholder) {
-        const val = Number(src[p.id]) || 0;
-        if (activeSet.has(p.id)) nextTargets[p.id] = val;
-        else digerPool += val;
-      } else if (activeSet.has(p.id)) {
-        nextTargets[p.id] = 0.1;
-        placeholderCarve += 0.1;
-      }
+      if (p.id === 'diger' || !activeSet.has(p.id)) continue;
+      nextTargets[p.id] = !p.isPlaceholder ? Number(src[p.id]) || 0 : Math.max(0.01, Number(p.base) || 0.01);
     }
-    nextTargets.diger = Number(Math.max(0.05, digerPool - placeholderCarve).toFixed(2));
     state.targetVotes = nextTargets;
   }
   recomputeAndRender();
@@ -1053,8 +1042,8 @@ function applyImportedDistrictRecords(records) {
       for (const pid of presentIds) {
         normBase[pid] = Number(((rawBase[pid] / sumP) * 100).toFixed(2));
       }
-      for (const pp of PLACEHOLDER_PARTIES) {
-        if (normBase[pp.id] === undefined) normBase[pp.id] = 0.1;
+      for (const pp of PARTIES) {
+        if (normBase[pp.id] === undefined) normBase[pp.id] = 0.01;
       }
       dist.base = normBase;
       if (votes > 0) {
