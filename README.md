@@ -20,6 +20,12 @@ Bu deneme sürümü, önceki tüm özellikleri (2023 Bazlı Kayıp-Paylaşım Sw
 4. **Güncel Milletvekili Dağılımı (YSK 2026/109):**
    - İl ve seçim bölgesi vekil sayıları YSK'nın 27/2/2026 tarihli ve 2026/109 sayılı kararına göredir (31/12/2025 nüfusu, Resmî Gazete 3/3/2026). İstanbul 96 (35/25/36), Ankara 37 (13/11/13; Güdül 3. bölgede), İzmir 28 (14/14), Bursa 21 (11/10).
 
+5. **Katılım Ayarları (2023 Bazlı):**
+   - Baz katılım 2023 yurt içi YSK verisidir (oy kullanan / kayıtlı seçmen): Türkiye %88,84; her il ve ilçe kendi 2023 katılımıyla başlar.
+   - **Parti katılımı (%0–100):** AKP, CHP, MHP, İYİ, YSP/DEM, YRP, ZP, TİP, BBP ve Diğer için ayrı ayarlanır (%100 = 2023 ile aynı). Partinin her ilçedeki oyu bu oranla çarpılır; katılım ve geçerli oy düşer, kalan oranlar %100'e dengelenir. Listede olmayan partiler Diğer ayarını kullanır; listedeki bir parti pasifse (oyu Diğer'de sayılsa da) kendi ayarı geçerlidir.
+   - **2023'te oy vermeyenler (%0–100):** Her ilçede katılmayan seçmenin bu kadarı sandığa gelir ve ilçenin mevcut oy dağılımına göre oy verir; tabanları değiştirmez, oy sayısını artırır (ör. baz %60 ise %50 ayarı +20 puan).
+   - Katılım katmanı oy simülasyonundan sonra ilçe düzeyinde uygulanır; il sonuçları düzeltilmiş ilçe oylarının, ülke sonucu illerin toplamıdır. Böylece ilçe–il–ülke uyumu kendiliğinden sağlanır ve vekil hesabı yeni oy ağırlıklarıyla yapılır. Parti oy girişleri "2023 katılımıyla oy niyeti", parti satırındaki mavi kutu ise katılım sonrası ülke sonucudur.
+
 ## Çalıştırma
 
 Klasör yapısını koruyarak (`index.html`, `css/style.css`, `js/*.js`) doğrudan tarayıcıda açabilir veya GitHub Pages'te ayrı bir dal/repo olarak yayınlayabilirsiniz.
