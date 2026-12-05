@@ -22,9 +22,16 @@ Bu deneme sürümü, önceki tüm özellikleri (2023 Bazlı Kayıp-Paylaşım Sw
 
 5. **Katılım Ayarları (2023 Bazlı):**
    - Baz katılım 2023 yurt içi YSK verisidir (oy kullanan / kayıtlı seçmen): Türkiye %88,84; her il ve ilçe kendi 2023 katılımıyla başlar.
-   - **Parti katılımı (%0–100):** AKP, CHP, MHP, İYİ, YSP/DEM, YRP, ZP, TİP, BBP ve Diğer için ayrı ayarlanır (%100 = 2023 ile aynı). Partinin her ilçedeki oyu bu oranla çarpılır; katılım ve geçerli oy düşer, kalan oranlar %100'e dengelenir. Listede olmayan partiler Diğer ayarını kullanır; listedeki bir parti pasifse (oyu Diğer'de sayılsa da) kendi ayarı geçerlidir.
+   - **Parti katılımı (%0–100):** AKP, CHP (panelde "CHP" adıyla görünen YEP ayarı), MHP, İYİ, YSP/DEM, YRP, ZP, TİP, BBP ve Diğer için ayrı ayarlanır (%100 = 2023 ile aynı). Partinin her ilçedeki oyu bu oranla çarpılır; katılım ve geçerli oy düşer, kalan oranlar %100'e dengelenir. Listede olmayan partiler Diğer ayarını kullanır; listedeki bir parti pasifse (oyu Diğer'de sayılsa da) kendi ayarı geçerlidir.
    - **2023'te oy vermeyenler (%0–100):** Her ilçede katılmayan seçmenin bu kadarı sandığa gelir ve ilçenin mevcut oy dağılımına göre oy verir; tabanları değiştirmez, oy sayısını artırır (ör. baz %60 ise %50 ayarı +20 puan).
    - **Ülke geneli hedef oylar değişmez.** Katılım, simülasyondan önce her ilçenin 2023 bazına ve geçerli oy sayısına uygulanır; il bazı ve oyu düzeltilmiş ilçelerin toplamıdır. Simülasyon bu yeni bazlardan ulusal hedefe (IPF) gider; böylece katılım partinin oyunun *nereden* geldiğini, illerin ağırlığını ve dolayısıyla vekil dağılımını değiştirir. Grafik ve tablolardaki karşılaştırma değerleri (baz oranlar, farklar, 2023 birincisi, el değiştirme) her zaman orijinal 2023 sonuçlarını gösterir; düzeltilmiş bazlar yalnızca arka plandaki hesapta kullanılır. Not: bir partinin katılımı %0 yapılırsa coğrafi tabanı sıfırlanır ve hedef oyu illere neredeyse eşit dağılır.
+   - **Taban değişimi** katılım oranından ayrı hesaplanır: il ve ilçe *hesap bazlarında* (bkz. 6) her partinin bazı, `js/calc-bases-data.js` içindeki katılım etki listesinde yanında yazan ayarla çarpılıp 100'e dengelenir (ör. HÜDA PAR ve DSP → AKP, EMEP ve HDP → DEM, SP/DEVA/GP/DP/TDP/B/CHP → YEP ayarı, BTP ve A → İYİ, KEDİ → TİP).
+
+6. **Hesap Bazları (oy hesaplamaları):**
+   - Oy hesaplamaları 2023 verisiyle değil, ayrı *hesap bazlarıyla* yapılır (`js/calc-bases-data.js`); 2023 verisi grafiklerdeki karşılaştırmalar, partilerin yanındaki baz oranlar ve katılım oranı/geçerli oy ağırlıkları için aynen korunur.
+   - **İl hesap bazları:** kullanıcının il verileri tablosu (81 il, 37 parti + Diğer). Ülke geneli hesap bazı bu verilerin 2023 geçerli oyla ağırlıklı toplamıdır.
+   - **İlçe hesap bazları:** 2023 ilçe bazından başlanır; 2023'te o ilçede verisi olmayan (0,01 yer tutucu) partiler için kaynak partiye göre değer üretilir: `(il partisi ÷ il kaynak partisi) × ilçedeki 2023 kaynak parti bazı`. İstanbul, Ankara, İzmir ve Bursa'da oran ilçenin seçim bölgesinin verisinden alınır (bu bölge verileri yalnızca üretimde kullanılır). 0,01'in altında kalan üretilen değerler 0,01'e sabitlenir, ilçe toplamı 100'e dengelenir. İl ve ilçe hesap bazları birebir uyuşmayabilir; simülasyon (IPF) bunları dengeler.
+   - Parti kimlikleri: veri tablolarındaki "yep" uygulamada YEP'tir (kimlik `chp`), "chp" ise ayrı CHP partisidir (kimlik `chp_yeni`).
 
 ## Çalıştırma
 
