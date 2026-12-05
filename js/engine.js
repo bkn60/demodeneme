@@ -2067,6 +2067,83 @@ function computeTurnoutAdjustedData(settings) {
 }
 
 /**
+ * Katılım düzeltmesi yalnızca arka plandaki hesap bazlarını değiştirir. Simülasyondan sonra
+ * sonuçlardaki karşılaştırma alanları (baz oran, fark, 2023 birincisi, el değiştirme) orijinal
+ * 2023 bazlarıyla yeniden hesaplanır. Hesapta kullanılan bazlar *Calc alanlarında saklanır.
+ */
+function applyDisplayBases2023(sim) {
+  const ids = sim.activePartyIds || getActivePartyIds();
+  const rerank = (res, eb) => {
+    res.effBaseCalc = res.effBase;
+    res.effBase = eb;
+    for (const item of res.ranked || []) {
+      item.base = eb[item.id] || 0;
+      item.diff = item.val - item.base;
+    }
+    let best = ids[0];
+    for (const pid of ids) if ((eb[pid] || 0) > (eb[best] || 0)) best = pid;
+    res.baseWinnerId = best;
+    res.flipped = res.winnerId !== best;
+    for (const g of res.voteGroupBreakdown || []) {
+      const members = g.members || (sim.voteGroupStats || []).find((x) => x.id === g.id)?.members || [];
+      g.basePct = members.reduce((a, pid) => a + (eb[pid] || 0), 0);
+      g.diffPct = g.simPct - g.basePct;
+      if (g.memberBase) for (const pid of members) g.memberBase[pid] = eb[pid] || 0;
+    }
+  };
+
+  // Ülke geneli baz
+  sim.effectiveNationalBaseCalc = sim.effectiveNationalBase;
+  sim.effectiveNationalBase = computeEffectiveNationalBase(ids);
+  for (const g of sim.voteGroupStats || []) {
+    g.base = (g.members || []).reduce((a, pid) => a + (sim.effectiveNationalBase[pid] || 0), 0);
+  }
+
+  // İller
+  const baseWinnersCount = Object.fromEntries(PARTIES.map((p) => [p.id, 0]));
+  const flippedProvinces = [];
+  for (const prov of PROVINCES) {
+    const res = sim.provinceResults[prov.id];
+    if (!res) continue;
+    rerank(res, computeEffectiveRegionBase(prov.base, ids));
+    baseWinnersCount[res.baseWinnerId] = (baseWinnersCount[res.baseWinnerId] || 0) + 1;
+    if (res.flipped) flippedProvinces.push(prov.id);
+
+    // İlçeler
+    const dSim = sim.districtDemos ? sim.districtDemos[prov.id] : null;
+    if (dSim && dSim.districtResults) {
+      const flippedDistricts = [];
+      for (const d of dSim.districts || []) {
+        const dr = dSim.districtResults[d.id];
+        if (!dr) continue;
+        rerank(dr, computeEffectiveRegionBase(d.base, ids));
+        if (dr.flipped) flippedDistricts.push(d.id);
+      }
+      dSim.flippedDistricts = flippedDistricts;
+    }
+  }
+  sim.baseWinnersCount = baseWinnersCount;
+  sim.flippedProvinces = flippedProvinces;
+  if (sim.districtSummary) {
+    sim.districtSummary.flippedDistrictsTotal = Object.values(sim.districtDemos || {})
+      .reduce((a, d) => a + (d.flippedDistricts ? d.flippedDistricts.length : 0), 0);
+  }
+
+  // Çok bölgeli illerin seçim bölgeleri
+  const baseUnits = buildElectoralConstituencies(null, null, true);
+  for (const unit of baseUnits) {
+    if (!unit.isMultiRegionUnit) continue;
+    const reg = sim.regionsById ? sim.regionsById[unit.regionId] : null;
+    if (!reg) continue;
+    reg.baseVotesCalc = reg.baseVotes;
+    reg.baseVotes = unit.baseVotes;
+    rerank(reg, unit.baseVotes);
+    delete reg.effBase;
+    delete reg.effBaseCalc;
+  }
+}
+
+/**
  * Simülasyonu katılım düzeltilmiş bazlarla çalıştırır: il/ilçe base ve votes alanları geçici olarak
  * düzeltilmiş değerlerle değiştirilir, simülasyon bitince 2023 değerleri geri yüklenir.
  */
@@ -2101,6 +2178,9 @@ function runSimulation() {
       obj.votes = votes;
     }
   }
+
+  // Grafiklerdeki karşılaştırma değerleri her zaman 2023 bazlarını göstersin
+  if (!settings.neutral) applyDisplayBases2023(sim);
 
   // Katılım göstergelerini sonuçlara ekle
   sim.turnoutSummary = adj.summary;
