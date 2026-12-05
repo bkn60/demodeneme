@@ -11,11 +11,13 @@ Bu deneme sürümü, önceki tüm özellikleri (2023 Bazlı Kayıp-Paylaşım Sw
 2. **Tüm 81 İl İçin Seçili İl İlçe Haritası ve Verileri Paneli:**
    - Haritada veya 81 il tablosunda herhangi bir ile (veya 973 ilçe modunda bir ilçeye) tıklandığında o ilin yakınlaştırılabilir ilçe haritası, seçili ilçe detay tablosu ve ilçe-il IPF doğrulama tablosu açılır.
    - İstenirse üst çubuktaki **İlçe Paneli** kutucuğundan veya kartın sağ üstünden açılıp kapatılabilir.
-3. **Gerçek 2023 İlçe Verileri (81 İl · 973 İlçe):**
-   - Tüm ilçeler 14 Mayıs 2023 28. Dönem Milletvekili Genel Seçimi yurt içi ilçe sonuçlarıyla (geçerli oy ve oy oranları) çalışır.
-   - Varsayılan partiler (AKP, CHP, MHP, İYİ, YSP/DEM, YRP, ZP, TİP, BBP) gerçek oy oranlarını alır; yalnız ittifaka verilen oylar ilçede ittifak üyelerine kendi oyları oranında dağıtılır. Kalan tüm oylar (bağımsızlar dahil) **Diğer** içindedir; eklenebilir partiler her ilçede **0,1** yer tutucu bazla başlar.
+3. **Gerçek 2023 İl ve İlçe Verileri (81 İl · 973 İlçe · Tüm Partiler):**
+   - Tüm il ve ilçeler 14 Mayıs 2023 28. Dönem Milletvekili Genel Seçimi yurt içi sonuçlarıyla (geçerli oy ve oy oranları) çalışır; il verileri ilçe toplamlarından türetilir.
+   - 2023'te kendi adıyla seçime giren **tüm partiler** (pasif/eklenebilir olanlar dahil: Memleket, Genç Parti, AP, SOL, TKP, ANAP, Millet, Vatan, AB, HAK-PAR, HKP, Milli Yol) gerçek oylarını taşır. Bir il veya ilçede sonucu olmayan partiler **0,01** ile başlar. Yalnız ittifaka verilen oylar ittifak üyelerine kendi oyları oranında dağıtılır. TKH, YP, GBP ve bağımsızlar **Diğer** içindedir.
    - Kaynak: YSK açık veri ilçe agregesi, [Türkiye Seçim Tarihi Atlası](https://hamikumbasar.github.io/turkiye-secim-haritasi/) üzerinden (CC BY-SA 4.0). Asıl kaynaklar: YSK, TÜİK.
    - **📥 2023 Veri Yükle (CSV/JSON)** ve **📄 Şablon CSV** düğmeleriyle ilçe verileri tarayıcıdan değiştirilebilir.
+4. **Güncel Milletvekili Dağılımı (YSK 2026/109):**
+   - İl ve seçim bölgesi vekil sayıları YSK'nın 27/2/2026 tarihli ve 2026/109 sayılı kararına göredir (31/12/2025 nüfusu, Resmî Gazete 3/3/2026). İstanbul 96 (35/25/36), Ankara 37 (13/11/13; Güdül 3. bölgede), İzmir 28 (14/14), Bursa 21 (11/10).
 
 ## Çalıştırma
 
