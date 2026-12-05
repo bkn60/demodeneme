@@ -24,7 +24,7 @@ Bu deneme sürümü, önceki tüm özellikleri (2023 Bazlı Kayıp-Paylaşım Sw
    - Baz katılım 2023 yurt içi YSK verisidir (oy kullanan / kayıtlı seçmen): Türkiye %88,84; her il ve ilçe kendi 2023 katılımıyla başlar.
    - **Parti katılımı (%0–100):** AKP, CHP, MHP, İYİ, YSP/DEM, YRP, ZP, TİP, BBP ve Diğer için ayrı ayarlanır (%100 = 2023 ile aynı). Partinin her ilçedeki oyu bu oranla çarpılır; katılım ve geçerli oy düşer, kalan oranlar %100'e dengelenir. Listede olmayan partiler Diğer ayarını kullanır; listedeki bir parti pasifse (oyu Diğer'de sayılsa da) kendi ayarı geçerlidir.
    - **2023'te oy vermeyenler (%0–100):** Her ilçede katılmayan seçmenin bu kadarı sandığa gelir ve ilçenin mevcut oy dağılımına göre oy verir; tabanları değiştirmez, oy sayısını artırır (ör. baz %60 ise %50 ayarı +20 puan).
-   - Katılım katmanı oy simülasyonundan sonra ilçe düzeyinde uygulanır; il sonuçları düzeltilmiş ilçe oylarının, ülke sonucu illerin toplamıdır. Böylece ilçe–il–ülke uyumu kendiliğinden sağlanır ve vekil hesabı yeni oy ağırlıklarıyla yapılır. Parti oy girişleri "2023 katılımıyla oy niyeti", parti satırındaki mavi kutu ise katılım sonrası ülke sonucudur.
+   - **Ülke geneli hedef oylar değişmez.** Katılım, simülasyondan önce her ilçenin 2023 bazına ve geçerli oy sayısına uygulanır; il bazı ve oyu düzeltilmiş ilçelerin toplamıdır. Simülasyon bu yeni bazlardan ulusal hedefe (IPF) gider; böylece katılım partinin oyunun *nereden* geldiğini, illerin ağırlığını ve dolayısıyla vekil dağılımını değiştirir. Not: bir partinin katılımı %0 yapılırsa coğrafi tabanı sıfırlanır ve hedef oyu illere neredeyse eşit dağılır.
 
 ## Çalıştırma
 
