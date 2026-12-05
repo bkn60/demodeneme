@@ -217,6 +217,7 @@ function updatePartyControlsUI(activeInputPartyId = null) {
   }
 
   updateSwingBlendUI();
+  updateTurnoutUI();
   updateUncertaintyUI();
   renderVoteGroupsUI();
   renderAlliancesUI();
@@ -250,6 +251,108 @@ function formatUncertaintyLabel(val) {
   if (n <= 50) return `${n} · Orta`;
   if (n <= 85) return `${n} · Yüksek`;
   return `${n} · Kaotik`;
+}
+
+/*************************************************************************
+ * 9A. KATILIM AYARLARI ARAYÜZÜ
+ *************************************************************************/
+function buildTurnoutControlsOnce() {
+  const container = document.getElementById('turnoutControlsList');
+  if (!container || container.children.length > 0) return;
+  const ids = [...TURNOUT_PARTY_IDS, 'diger'];
+  container.innerHTML = ids
+    .map((pid) => {
+      const p = PARTY_MAP[pid];
+      return `
+      <label class="flex items-center justify-between gap-1.5 p-1.5 rounded-lg bg-white/80 border border-cyan-200/80" data-turnout-row="${pid}">
+        <span class="inline-flex items-center gap-1.5 min-w-0">
+          <span data-turnout-dot="${pid}" class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${p.color}"></span>
+          <span data-turnout-name="${pid}" class="font-extrabold text-slate-900 truncate">${escapeHtml(p.short)}</span>
+          <span data-turnout-passive="${pid}" class="hidden text-[9px] font-bold px-1 rounded bg-slate-200/80 text-slate-500" title="Pasif: oyu Diğer'de sayılır, katılımı bu ayarla belirlenir">pasif</span>
+        </span>
+        <span class="inline-flex items-center gap-0.5 tabular-nums shrink-0">
+          <span class="text-slate-400">%</span>
+          <input type="number" min="0" max="100" step="1" inputmode="decimal" data-turnout-party="${pid}" value="100"
+            class="w-14 px-1 py-0.5 text-right text-xs font-bold text-slate-900 bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-cyan-600" />
+        </span>
+      </label>`;
+    })
+    .join('');
+
+  const parse = (el) => {
+    const raw = String(el.value).replace(',', '.').trim();
+    if (raw === '') return null;
+    const v = Number(raw);
+    return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : null;
+  };
+  container.querySelectorAll('[data-turnout-party]').forEach((inp) => {
+    inp.addEventListener('input', () => {
+      const v = parse(inp);
+      if (v === null) return;
+      state.turnoutParty[inp.getAttribute('data-turnout-party')] = v;
+      recomputeAndRender();
+    });
+    inp.addEventListener('change', () => {
+      inp.value = String(state.turnoutParty[inp.getAttribute('data-turnout-party')] ?? 100);
+    });
+  });
+  const nv = document.getElementById('turnoutNonVotersInput');
+  if (nv) {
+    nv.addEventListener('input', () => {
+      const v = parse(nv);
+      if (v === null) return;
+      state.turnoutNonVoters = v;
+      recomputeAndRender();
+    });
+    nv.addEventListener('change', () => {
+      nv.value = String(state.turnoutNonVoters ?? 0);
+    });
+  }
+}
+
+function updateTurnoutUI() {
+  const sim = state.sim;
+  if (!sim) return;
+  buildTurnoutControlsOnce();
+  const focused = document.activeElement;
+  for (const pid of [...TURNOUT_PARTY_IDS, 'diger']) {
+    const inp = document.querySelector(`[data-turnout-party="${pid}"]`);
+    if (inp && inp !== focused) inp.value = String(state.turnoutParty[pid] ?? 100);
+    const dot = document.querySelector(`[data-turnout-dot="${pid}"]`);
+    if (dot) dot.style.background = PARTY_MAP[pid].color;
+    const nameEl = document.querySelector(`[data-turnout-name="${pid}"]`);
+    if (nameEl) nameEl.textContent = PARTY_MAP[pid].short;
+    const pas = document.querySelector(`[data-turnout-passive="${pid}"]`);
+    if (pas) pas.classList.toggle('hidden', pid === 'diger' || isPartyActive(pid));
+  }
+  const nv = document.getElementById('turnoutNonVotersInput');
+  if (nv && nv !== focused) nv.value = String(state.turnoutNonVoters ?? 0);
+
+  const bar = document.getElementById('turnoutSummaryBar');
+  const t = sim.turnoutSummary;
+  if (!bar || !t) return;
+  const fmt = (v) => (v === null || v === undefined ? '—' : `%${v.toFixed(2)}`);
+  const fmtN = (v) => Math.round(v).toLocaleString('tr-TR');
+  const delta = (a, b) => {
+    if (a === null || b === null) return '';
+    const d = b - a;
+    const cls = Math.abs(d) < 0.005 ? 'text-slate-500' : d > 0 ? 'text-emerald-700' : 'text-rose-700';
+    return `<span class="${cls}">(${d >= 0 ? '+' : ''}${d.toFixed(2)})</span>`;
+  };
+  const pr = sim.provinceResults[state.selectedProvinceId];
+  const provLine = pr && pr.turnoutBase !== undefined
+    ? `<div class="flex justify-between gap-2"><span>${escapeHtml(pr.province.name)}:</span><span>${fmt(pr.turnoutBase)} → ${fmt(pr.turnoutNew)} ${delta(pr.turnoutBase, pr.turnoutNew)}</span></div>`
+    : '';
+  const dSel = state.selectedDistrictId ? sim.districtDemos?.[state.selectedProvinceId]?.districtResults?.[state.selectedDistrictId] : null;
+  const distLine = dSel && dSel.turnoutBase !== undefined
+    ? `<div class="flex justify-between gap-2"><span>${escapeHtml(dSel.district.name)} (ilçe):</span><span>${fmt(dSel.turnoutBase)} → ${fmt(dSel.turnoutNew)} ${delta(dSel.turnoutBase, dSel.turnoutNew)}</span></div>`
+    : '';
+  bar.innerHTML = `
+    <div class="flex justify-between gap-2"><span>Türkiye (yurt içi):</span><span>${fmt(t.turnoutBase)} → ${fmt(t.turnoutNew)} ${delta(t.turnoutBase, t.turnoutNew)}</span></div>
+    ${provLine}
+    ${distLine}
+    <div class="flex justify-between gap-2 text-[10px] font-medium text-cyan-900/70"><span>Geçerli oy:</span><span>${fmtN(t.validBase)} → ${fmtN(t.validNew)}</span></div>
+  `;
 }
 
 function updateUncertaintyUI() {
@@ -3222,6 +3325,7 @@ function renderMapSideResultsPanel() {
 }
 
 function renderProvinceDetail() {
+  updateTurnoutUI();
   renderMapSideResultsPanel();
 
   const sim = state.sim;
@@ -3921,6 +4025,7 @@ function renderTableBody() {
  * 12B. SEÇİLİ İL · İLÇE SONUÇLARI KARŞILAŞTIRMA TABLOSU (ALT BÖLME)
  *************************************************************************/
 function renderDistrictDemoPanel() {
+  updateTurnoutUI();
   const card = document.getElementById('provinceDistrictCard');
   const detailToggleBtn = document.getElementById('toggleDistrictPanelFromDetailBtn');
   const topToggleChk = document.getElementById('showProvinceDistrictPanelToggle');

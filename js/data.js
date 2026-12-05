@@ -52,6 +52,8 @@ const PARTIES = [
 const PARTY_MAP = Object.fromEntries(PARTIES.map((p) => [p.id, p]));
 const CORE_PARTIES = PARTIES.filter((p) => !p.isPlaceholder && p.id !== 'diger');
 const PLACEHOLDER_PARTIES = PARTIES.filter((p) => p.isPlaceholder);
+// Katılım ayarı ayrı yapılan partiler (diğer tüm partiler 'diger' katılım ayarını kullanır)
+const TURNOUT_PARTY_IDS = ['akp', 'chp', 'mhp', 'iyi', 'dem', 'yrp', 'zp', 'tip', 'bbp'];
 const DEFAULT_ACTIVE_PARTY_IDS = PARTIES.filter((p) => p.defaultActive).map((p) => p.id);
 
 const SEAT_DOT_RADII = { sm: 2.8, md: 3.55, lg: 4.4 };

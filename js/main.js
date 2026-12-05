@@ -860,6 +860,8 @@ function applyPreset(presetName) {
     state.activePartyIds = [...DEFAULT_ACTIVE_PARTY_IDS];
     state.targetVotes = { ...PRESETS.base2023 };
     state.swingSharpRatio = 50;
+    state.turnoutParty = Object.fromEntries([...TURNOUT_PARTY_IDS, 'diger'].map((id) => [id, 100]));
+    state.turnoutNonVoters = 0;
     state.uncertaintyNational = 0;
     state.uncertaintyProvince = 0;
     state.uncertaintyDistrict = 0;
@@ -1163,6 +1165,16 @@ function bindAllEvents() {
     if (pctEl) pctEl.disabled = !state.thresholdEnabled;
     recomputeAndRender();
   });
+
+  const resetTurnoutBtn = document.getElementById('resetTurnoutBtn');
+  if (resetTurnoutBtn) {
+    resetTurnoutBtn.addEventListener('click', () => {
+      state.turnoutParty = Object.fromEntries([...TURNOUT_PARTY_IDS, 'diger'].map((id) => [id, 100]));
+      state.turnoutNonVoters = 0;
+      recomputeAndRender();
+      showToast('Katılım ayarları 2023 bazına sıfırlandı.');
+    });
+  }
 
   const thresholdPctInput = document.getElementById('thresholdPctInput');
   if (thresholdPctInput) {

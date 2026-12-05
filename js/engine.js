@@ -1357,7 +1357,7 @@ function aggregateDistrictsToRegionVotes(districtsMap, districtIds, useBase = fa
         ? (entry.effBase || computeEffectiveRegionBase(dist.base, activeIds))
         : entry.simVotes;
       if (!pctObj) continue;
-      const v = Math.max(0, Number(dist.votes) || 0);
+      const v = Math.max(0, Number(useBase ? dist.votes : entry.votes ?? dist.votes) || 0);
       totalVotes += v;
       foundCount += 1;
       for (const pid of activeIds) {
@@ -1448,7 +1448,7 @@ function buildElectoralConstituencies(provinceResults, districtDemos, useBase = 
         name: prov.name,
         shortName: prov.name,
         mv: prov.mv,
-        votes: prov.votes,
+        votes: (!useBase && provRes && provRes.votes) || prov.votes,
         districtIds: null,
         simVotes: provPct,
         baseVotes: provEffBase,
@@ -1966,6 +1966,142 @@ function getProvinceDistrictsDataMap() {
     return window.PROVINCE_DISTRICTS_DATA;
   }
   return null;
+}
+
+/*************************************************************************
+ * KATILIM KATMANI
+ * - Parti katılımı (m_p, %0-100): 2023'te o partiye oy veren seçmenlerin sandığa gitme oranı.
+ *   Her ilçede partinin oyu m_p ile çarpılır; geçerli oy ve katılım buna göre düşer,
+ *   kalan oranlar %100'e dengelenir. Listede olmayan partiler 'diger' ayarını kullanır;
+ *   listedeki bir parti pasifse (Diğer havuzunda sayılsa da) kendi katılım ayarı geçerlidir.
+ * - 2023'te oy vermeyenler (r, %0-100): ilçedeki (seçmen − oy kullanan) kitlesinin r kadarı
+ *   sandığa gelir ve ilçenin mevcut oy dağılımına göre oy verir (tabanı değiştirmez, oy sayısını artırır).
+ * - İl sonuçları, düzeltilmiş ilçe oylarının toplamıdır; ülke sonucu illerin toplamıdır.
+ *************************************************************************/
+function getTurnoutSettings() {
+  const tp = state.turnoutParty || {};
+  const m = {};
+  for (const id of [...TURNOUT_PARTY_IDS, 'diger']) {
+    const v = Number(tp[id]);
+    m[id] = Number.isFinite(v) ? Math.max(0, Math.min(100, v)) / 100 : 1;
+  }
+  const r = Math.max(0, Math.min(100, Number(state.turnoutNonVoters) || 0)) / 100;
+  return { m, r };
+}
+
+function turnoutMultipliersForRegion(rawBase, activeSet, settings) {
+  const { m } = settings;
+  const out = {};
+  let poolRaw = Math.max(0, Number(rawBase?.diger) || 0);
+  let poolWeighted = poolRaw * m.diger;
+  for (const p of PARTIES) {
+    if (p.id === 'diger') continue;
+    const own = TURNOUT_PARTY_IDS.includes(p.id) ? m[p.id] : m.diger;
+    if (activeSet.has(p.id)) {
+      out[p.id] = own;
+    } else {
+      const raw = Math.max(0, Number(rawBase?.[p.id]) || 0);
+      poolRaw += raw;
+      poolWeighted += raw * own;
+    }
+  }
+  out.diger = poolRaw > 1e-12 ? poolWeighted / poolRaw : m.diger;
+  return out;
+}
+
+function rankRegionResult(res, activeParties) {
+  const ranked = activeParties.map((p) => ({
+    id: p.id,
+    val: res.simVotes[p.id] || 0,
+    base: res.effBase[p.id] || 0,
+    diff: (res.simVotes[p.id] || 0) - (res.effBase[p.id] || 0),
+  })).sort((a, b) => b.val - a.val);
+  res.ranked = ranked;
+  res.winnerId = ranked[0].id;
+  res.flipped = res.winnerId !== res.baseWinnerId;
+}
+
+function applyTurnoutLayer(dSim, provRes, activeParties, settings) {
+  const activeSet = new Set(activeParties.map((p) => p.id));
+  const { r } = settings;
+  const provSums = Object.fromEntries(activeParties.map((p) => [p.id, 0]));
+  let provValidNew = 0;
+  let provElectorate = 0;
+  let provUsedBase = 0;
+  let provUsedNew = 0;
+  let provValidBase = 0;
+
+  const districtWinnersCount = Object.fromEntries(activeParties.map((p) => [p.id, 0]));
+  const flippedDistricts = [];
+
+  for (const dist of dSim.districts) {
+    const dr = dSim.districtResults[dist.id];
+    if (!dr) continue;
+    const V = Math.max(0, Number(dist.votes) || 0);
+    const E = Math.max(0, Number(dist.secmen) || 0);
+    const K = Math.max(V, Number(dist.kullanan) || 0);
+    const mult = turnoutMultipliersForRegion(dist.base, activeSet, settings);
+
+    const pre = dr.simVotesPreTurnout || dr.simVotes;
+    dr.simVotesPreTurnout = pre;
+    let keptPct = 0;
+    const adj = {};
+    for (const p of activeParties) {
+      adj[p.id] = (pre[p.id] || 0) * (mult[p.id] ?? 1);
+      keptPct += adj[p.id];
+    }
+    const f = keptPct / 100;
+    const validRatio = K > 0 ? V / K : 1;
+    const inflowUsed = Math.max(0, E - K) * r;
+    const usedNew = K * f + inflowUsed;
+    const validNew = Math.max(1e-6, V * f + inflowUsed * validRatio);
+
+    const simVotes = {};
+    for (const p of activeParties) {
+      simVotes[p.id] = keptPct > 1e-12 ? (adj[p.id] / keptPct) * 100 : pre[p.id] || 0;
+    }
+    dr.simVotes = simVotes;
+    dr.votes = validNew;
+    dr.votesBase = V;
+    dr.electorate = E;
+    dr.turnoutBase = E > 0 ? (K / E) * 100 : null;
+    dr.turnoutNew = E > 0 ? (usedNew / E) * 100 : null;
+    rankRegionResult(dr, activeParties);
+    districtWinnersCount[dr.winnerId] = (districtWinnersCount[dr.winnerId] || 0) + 1;
+    if (dr.flipped) flippedDistricts.push(dist.id);
+
+    for (const p of activeParties) provSums[p.id] += (simVotes[p.id] / 100) * validNew;
+    provValidNew += validNew;
+    provValidBase += V;
+    provElectorate += E;
+    provUsedBase += K;
+    provUsedNew += usedNew;
+  }
+
+  const provSim = {};
+  for (const p of activeParties) {
+    provSim[p.id] = provValidNew > 0 ? (provSums[p.id] / provValidNew) * 100 : 0;
+  }
+
+  dSim.districtWinnersCount = districtWinnersCount;
+  dSim.flippedDistricts = flippedDistricts;
+  dSim.totalVotes = provValidNew;
+  dSim.weightedProvinceCheck = { ...provSim };
+  dSim.turnoutBase = provElectorate > 0 ? (provUsedBase / provElectorate) * 100 : null;
+  dSim.turnoutNew = provElectorate > 0 ? (provUsedNew / provElectorate) * 100 : null;
+
+  if (provRes) {
+    provRes.simVotesPreTurnout = provRes.simVotesPreTurnout || provRes.simVotes;
+    provRes.simVotes = provSim;
+    provRes.votes = provValidNew;
+    provRes.votesBase = provValidBase;
+    provRes.electorate = provElectorate;
+    provRes.usedBase = provUsedBase;
+    provRes.usedNew = provUsedNew;
+    provRes.turnoutBase = dSim.turnoutBase;
+    provRes.turnoutNew = dSim.turnoutNew;
+    rankRegionResult(provRes, activeParties);
+  }
 }
 
 function computeDistrictSimulation(provId, provSimVotes, voteGroupCtx, districtUncertainty, simSeed, swingSharpRatio = 50, activePartiesInput = null) {
@@ -2677,6 +2813,7 @@ function runSimulation() {
   let realDataProvincesCount = 0;
   let placeholderProvincesCount = 0;
 
+  const turnoutSettings = getTurnoutSettings();
   const allDistData = getProvinceDistrictsDataMap();
   if (allDistData) {
     for (const provKey of Object.keys(allDistData)) {
@@ -2693,6 +2830,8 @@ function runSimulation() {
           activeParties
         );
         if (dSim) {
+          // Katılım katmanı: ilçe oyları ve ağırlıkları güncellenir, il sonucu ilçe toplamından türetilir
+          applyTurnoutLayer(dSim, provRes, activeParties, turnoutSettings);
           districtDemos[pidNum] = dSim;
           totalDistrictsCount += dSim.districts.length;
           totalFlippedDistricts += dSim.flippedDistricts.length;
@@ -2704,6 +2843,45 @@ function runSimulation() {
         }
       }
     }
+  }
+
+  // Katılım sonrası ülke geneli: il oy sayılarıyla (ilçe toplamları) yeniden ağırlıklandır
+  const weightedNationalPreTurnout = { ...weightedNational };
+  {
+    const sums = Object.fromEntries(activeParties.map((p) => [p.id, 0]));
+    let totalValid = 0;
+    let totalElectorate = 0;
+    let totalUsedBase = 0;
+    let totalUsedNew = 0;
+    let totalValidBase = 0;
+    for (const p of Object.keys(provinceWinnersCount)) provinceWinnersCount[p] = 0;
+    flippedProvinces.length = 0;
+    for (const prov of PROVINCES) {
+      const pr = provinceResults[prov.id];
+      if (!pr) continue;
+      const v = pr.votes ?? prov.votes;
+      totalValid += v;
+      totalValidBase += pr.votesBase ?? prov.votes;
+      totalElectorate += pr.electorate || 0;
+      totalUsedBase += pr.usedBase || 0;
+      totalUsedNew += pr.usedNew || 0;
+      for (const p of activeParties) sums[p.id] += ((pr.simVotes[p.id] || 0) / 100) * v;
+      provinceWinnersCount[pr.winnerId] = (provinceWinnersCount[pr.winnerId] || 0) + 1;
+      if (pr.flipped) flippedProvinces.push(prov.id);
+    }
+    for (const p of activeParties) {
+      weightedNational[p.id] = totalValid > 0 ? (sums[p.id] / totalValid) * 100 : 0;
+    }
+    var turnoutSummary = {
+      electorate: totalElectorate,
+      usedBase: totalUsedBase,
+      usedNew: totalUsedNew,
+      validBase: totalValidBase,
+      validNew: totalValid,
+      turnoutBase: totalElectorate > 0 ? (totalUsedBase / totalElectorate) * 100 : null,
+      turnoutNew: totalElectorate > 0 ? (totalUsedNew / totalElectorate) * 100 : null,
+      settings: { party: { ...(state.turnoutParty || {}) }, nonVoters: Number(state.turnoutNonVoters) || 0 },
+    };
   }
 
   const districtSummary = {
@@ -2968,6 +3146,8 @@ function runSimulation() {
   return {
     districtDemos,
     districtSummary,
+    turnoutSummary,
+    weightedNationalPreTurnout,
     activePartyIds: allPartyIds,
     effectiveNationalBase: nationalBaseByParty,
     constituenciesCount: constituencies.length,

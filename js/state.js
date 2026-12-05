@@ -34,6 +34,9 @@ const state = {
   seatSystem: 'dhondt',   // 'dhondt' | 'milliBakiye'
   thresholdEnabled: true, // Seçim barajı açık/kapalı
   thresholdPct: 7,        // Seçim barajı (%)
+  // Katılım: 2023 seçmenlerinin partiye göre sandığa gitme oranı (%) ve 2023'te oy vermeyenlerin katılımı (%)
+  turnoutParty: Object.fromEntries(['akp', 'chp', 'mhp', 'iyi', 'dem', 'yrp', 'zp', 'tip', 'bbp', 'diger'].map((id) => [id, 100])),
+  turnoutNonVoters: 0,
   alliances: [],          // [{ id, name, color, members: ['akp', 'mhp', ...] }]
   allianceMode: 'allianceSeats', // 'thresholdOnly' (2023) | 'allianceSeats' (2018 ortak havuz)
   nextAllianceSeq: 1,
