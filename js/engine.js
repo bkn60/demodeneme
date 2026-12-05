@@ -1972,12 +1972,13 @@ function getProvinceDistrictsDataMap() {
  * KATILIM KATMANI (SİMÜLASYON ÖNCESİ BAZ DÜZELTMESİ)
  * - Ülke geneli hedef oylar DEĞİŞMEZ; katılım yalnızca bazları ve oy ağırlıklarını değiştirir,
  *   simülasyon bu yeni bazlardan ulusal hedefe (IPF) gider.
- * - Parti katılımı (m, %0-100): her ilçede 2023 ham bazındaki parti oyu m ile çarpılır; ilçenin
- *   geçerli oyu ve katılımı düşer, kalan tabanlar %100'e dengelenir. Listede olmayan partiler
- *   'diger' ayarını kullanır; listedeki bir parti pasif olsa da kendi ayarı geçerlidir.
- * - 2023'te oy vermeyenler (r, %0-100): (seçmen − oy kullanan) kitlesinin r kadarı sandığa gelir,
- *   ilçenin (katılım düzeltilmiş) dağılımına göre oy verir: tabanı değiştirmez, oy sayısını artırır.
- * - İl bazı ve oyu = düzeltilmiş ilçelerin toplamı; ülke = illerin toplamı (tutarlılık kendiliğinden).
+ * - Katılım oranı ve geçerli oy (ağırlık): 2023 verisinden. Parti katılımı (m, %0-100) ilçenin 2023
+ *   parti oyunu m ile çarpar; listedeki 9 parti kendi ayarını, diğerleri 'diger' ayarını kullanır.
+ *   İl ve ülke oy/katılımı ilçelerin toplamıdır.
+ * - 2023'te oy vermeyenler (r, %0-100): (seçmen − oy kullanan) kitlesinin r kadarı sandığa gelir;
+ *   tabanı değiştirmez, oy sayısını artırır.
+ * - Taban değişimi: il ve ilçe HESAP bazları (CALC_BASE_DATA) her partinin katılım etki listesindeki
+ *   ayarıyla çarpılıp 100'e dengelenir. Grafiklerdeki karşılaştırmalar her zaman 2023 bazıdır.
  *************************************************************************/
 function getTurnoutSettings() {
   const tp = state.turnoutParty || {};
@@ -1991,6 +1992,35 @@ function getTurnoutSettings() {
   return { m, r, neutral };
 }
 
+/** Hesap bazları (CALC_BASE_DATA): yoksa 2023 bazına düşer. */
+function getCalcProvinceBase(pr) {
+  const c = typeof CALC_BASE_DATA !== 'undefined' ? CALC_BASE_DATA.provinces[String(pr.id)] : null;
+  return c || pr.base;
+}
+function getCalcDistrictBase(d) {
+  const c = typeof CALC_BASE_DATA !== 'undefined' ? CALC_BASE_DATA.districts[d.id] : null;
+  return c || d.base;
+}
+/** Bir partinin hesap bazını etkileyen katılım ayarı (katılım etki listesi). */
+function getTurnoutEffectId(pid) {
+  const map = typeof CALC_BASE_DATA !== 'undefined' ? CALC_BASE_DATA.turnoutEffect : null;
+  if (map && map[pid]) return map[pid];
+  return TURNOUT_PARTY_IDS.includes(pid) ? pid : 'diger';
+}
+/** Hesap bazı × etki listesindeki katılım ayarı, toplam 100'e dengelenir. */
+function calcBaseWithTurnout(rawBase, m) {
+  const out = {};
+  let sum = 0;
+  for (const pid of Object.keys(rawBase || {})) {
+    const v = Math.max(0, Number(rawBase[pid]) || 0) * m[getTurnoutEffectId(pid)];
+    out[pid] = v;
+    sum += v;
+  }
+  if (sum <= 1e-12) return { ...rawBase };
+  for (const pid of Object.keys(out)) out[pid] = (out[pid] / sum) * 100;
+  return out;
+}
+
 function computeTurnoutAdjustedData(settings) {
   const allDistData = getProvinceDistrictsDataMap();
   const { m, r } = settings;
@@ -2001,7 +2031,6 @@ function computeTurnoutAdjustedData(settings) {
 
   for (const pr of PROVINCES) {
     const cfg = allDistData ? allDistData[pr.id] : null;
-    const provSums = {};
     let pE = 0, pKBase = 0, pKNew = 0, pVBase = 0, pVNew = 0;
     for (const d of (cfg && cfg.districts) || []) {
       const raw = d.base || {};
@@ -2022,13 +2051,8 @@ function computeTurnoutAdjustedData(settings) {
       const inflowUsed = Math.max(0, E - K) * r;
       const usedNew = K * f + inflowUsed;
       const validNew = Math.max(1, V * f + inflowUsed * validRatio);
-      const base = {};
-      for (const pid of Object.keys(raw)) {
-        base[pid] = sumAdj > 1e-12 ? (adj[pid] / sumAdj) * 100 : Number(raw[pid]) || 0;
-        provSums[pid] = (provSums[pid] || 0) + (base[pid] / 100) * validNew;
-      }
       dist[d.id] = {
-        base,
+        base: calcBaseWithTurnout(getCalcDistrictBase(d), m),
         votes: validNew,
         votesBase: V,
         electorate: E,
@@ -2037,10 +2061,8 @@ function computeTurnoutAdjustedData(settings) {
       };
       pE += E; pKBase += K; pKNew += usedNew; pVBase += V; pVNew += validNew;
     }
-    const base = {};
-    for (const pid of Object.keys(provSums)) base[pid] = pVNew > 0 ? (provSums[pid] / pVNew) * 100 : 0;
     prov[pr.id] = {
-      base: Object.keys(base).length ? base : pr.base,
+      base: calcBaseWithTurnout(getCalcProvinceBase(pr), m),
       votes: pVNew > 0 ? pVNew : pr.votes,
       votesBase: pVBase > 0 ? pVBase : pr.votes,
       electorate: pE,
@@ -2144,29 +2166,28 @@ function applyDisplayBases2023(sim) {
 }
 
 /**
- * Simülasyonu katılım düzeltilmiş bazlarla çalıştırır: il/ilçe base ve votes alanları geçici olarak
- * düzeltilmiş değerlerle değiştirilir, simülasyon bitince 2023 değerleri geri yüklenir.
+ * Simülasyonu hesap bazlarıyla (yeni il verileri, üretilmiş ilçe bazları, katılım düzeltmesi)
+ * çalıştırır: il/ilçe base ve votes alanları geçici olarak değiştirilir, simülasyon bitince 2023
+ * değerleri geri yüklenir ve gösterilen karşılaştırma alanları 2023 bazlarıyla yeniden yazılır.
  */
 function runSimulation() {
   const settings = getTurnoutSettings();
   const adj = computeTurnoutAdjustedData(settings);
   const allDistData = getProvinceDistrictsDataMap();
   const saved = [];
-  if (!settings.neutral) {
-    for (const pr of PROVINCES) {
-      const a = adj.prov[pr.id];
-      if (!a) continue;
-      saved.push([pr, pr.base, pr.votes]);
-      pr.base = a.base;
-      pr.votes = a.votes;
-      const cfg = allDistData ? allDistData[pr.id] : null;
-      for (const d of (cfg && cfg.districts) || []) {
-        const ad = adj.dist[d.id];
-        if (!ad) continue;
-        saved.push([d, d.base, d.votes]);
-        d.base = ad.base;
-        d.votes = ad.votes;
-      }
+  for (const pr of PROVINCES) {
+    const a = adj.prov[pr.id];
+    if (!a) continue;
+    saved.push([pr, pr.base, pr.votes]);
+    pr.base = a.base;
+    pr.votes = a.votes;
+    const cfg = allDistData ? allDistData[pr.id] : null;
+    for (const d of (cfg && cfg.districts) || []) {
+      const ad = adj.dist[d.id];
+      if (!ad) continue;
+      saved.push([d, d.base, d.votes]);
+      d.base = ad.base;
+      d.votes = ad.votes;
     }
   }
   let sim;
@@ -2180,7 +2201,7 @@ function runSimulation() {
   }
 
   // Grafiklerdeki karşılaştırma değerleri her zaman 2023 bazlarını göstersin
-  if (!settings.neutral) applyDisplayBases2023(sim);
+  applyDisplayBases2023(sim);
 
   // Katılım göstergelerini sonuçlara ekle
   sim.turnoutSummary = adj.summary;

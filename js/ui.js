@@ -256,6 +256,11 @@ function formatUncertaintyLabel(val) {
 /*************************************************************************
  * 9A. KATILIM AYARLARI ARAYÜZÜ
  *************************************************************************/
+/** Katılım panelinde YEP'in (id: chp) ayarı "CHP" olarak gösterilir; başka yerde ad değişmez. */
+function turnoutLabel(pid) {
+  return pid === 'chp' ? 'CHP' : PARTY_MAP[pid].short;
+}
+
 function buildTurnoutControlsOnce() {
   const container = document.getElementById('turnoutControlsList');
   if (!container || container.children.length > 0) return;
@@ -267,7 +272,7 @@ function buildTurnoutControlsOnce() {
       <label class="flex items-center justify-between gap-1.5 p-1.5 rounded-lg bg-white/80 border border-cyan-200/80" data-turnout-row="${pid}">
         <span class="inline-flex items-center gap-1.5 min-w-0">
           <span data-turnout-dot="${pid}" class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${p.color}"></span>
-          <span data-turnout-name="${pid}" class="font-extrabold text-slate-900 truncate">${escapeHtml(p.short)}</span>
+          <span data-turnout-name="${pid}" class="font-extrabold text-slate-900 truncate">${escapeHtml(turnoutLabel(pid))}</span>
           <span data-turnout-passive="${pid}" class="hidden text-[9px] font-bold px-1 rounded bg-slate-200/80 text-slate-500" title="Pasif: oyu Diğer'de sayılır, katılımı bu ayarla belirlenir">pasif</span>
         </span>
         <span class="inline-flex items-center gap-0.5 tabular-nums shrink-0">
@@ -321,7 +326,7 @@ function updateTurnoutUI() {
     const dot = document.querySelector(`[data-turnout-dot="${pid}"]`);
     if (dot) dot.style.background = PARTY_MAP[pid].color;
     const nameEl = document.querySelector(`[data-turnout-name="${pid}"]`);
-    if (nameEl) nameEl.textContent = PARTY_MAP[pid].short;
+    if (nameEl) nameEl.textContent = turnoutLabel(pid);
     const pas = document.querySelector(`[data-turnout-passive="${pid}"]`);
     if (pas) pas.classList.toggle('hidden', pid === 'diger' || isPartyActive(pid));
   }
