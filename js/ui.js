@@ -4320,7 +4320,7 @@ function renderDistrictDemoPanel() {
     }
 
     const ipfDesc = presSim.isRunoff
-      ? '2. Tur Düz Oransal Dağıtım (İl CB 2. Tur Sonucuna Doğal Uyumlu ✓)'
+      ? '2. Tur Oy Sayısı Üzerinden Dağıtım (İlçe Toplamları İl Sonucuyla Uyumlu ✓)'
       : pDistSim.isPlaceholder && pDistSim.districtUncertainty === 0
         ? 'İl CB Sonucuna Birebir Eşit (İlçe Belirsizliği: 0)'
         : `İl CB Uyumlama (IPF): ${pDistSim.ipfIterations} adım (maks hata %${pDistSim.ipfMaxErrPct.toFixed(3)})`;
