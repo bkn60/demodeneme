@@ -409,6 +409,16 @@ function updateUncertaintyUI() {
 /*************************************************************************
  * 9B. OY DAĞITIM GRUPLARI ARAYÜZÜ (EKLE / SİL / PARTİ ATA / ŞABLON)
  *************************************************************************/
+function ensureVoteGroupBaseMembers() {
+  for (const g of state.voteGroups) {
+    if (!Array.isArray(g.baseMembers)) g.baseMembers = [...(g.members || [])];
+  }
+}
+
+function getVoteGroupSideList(grp, side) {
+  return side === 'base' ? (Array.isArray(grp.baseMembers) ? grp.baseMembers : grp.members || []) : grp.members || [];
+}
+
 function renderVoteGroupsUI() {
   const container = document.getElementById('voteGroupsListContainer');
   if (!container || !state.sim) return;
@@ -426,51 +436,77 @@ function renderVoteGroupsUI() {
   const activeParties = getActiveParties();
   const inactiveParties = getInactiveParties();
   const effNatBase = sim.effectiveNationalBase || computeEffectiveNationalBase();
-  const digerGroupObj = state.voteGroups.find((g) => g.members.includes('diger'));
+  const digerGroupObj = state.voteGroups.find((g) => (g.members || []).includes('diger'));
+  // Canlı ayarlarla grup bazı/hedefi (simülasyon oyları = son hesaplamanın ülke sonucu)
+  const ctx = buildVoteGroups(state.voteGroups, sim.weightedNational || {}, activeParties, effNatBase);
+  const ctxById = Object.fromEntries(ctx.allGroups.map((g) => [g.id, g]));
 
-  container.innerHTML = state.voteGroups
-    .map((grp) => {
-      const activeMembers = grp.members.filter((m) => isPartyActive(m));
-      const inactiveMembers = grp.members.filter((m) => !isPartyActive(m) && PARTY_MAP[m]);
-      const basePct = activeMembers.reduce((acc, m) => acc + (effNatBase[m] || 0), 0);
-      const simPct = activeMembers.reduce((acc, m) => acc + (sim.weightedNational[m] || 0), 0);
-      const diffPct = simPct - basePct;
-      const diffSign = diffPct > 0.005 ? '+' : '';
-      const badgeCls =
-        activeMembers.length >= 2
-          ? 'bg-teal-50 text-teal-900 border-teal-200'
-          : 'bg-slate-50 text-slate-500 border-slate-200';
-      const badgeText =
-        activeMembers.length === 0
-          ? inactiveMembers.length > 0
-            ? `${inactiveMembers.length} Pasif`
-            : 'Üye seçin'
-          : `%${basePct.toFixed(1)} → %${simPct.toFixed(1)} (${diffSign}${diffPct.toFixed(1)})`;
-
-      const activePills = activeParties
-        .map((p) => {
-          const inThis = grp.members.includes(p.id);
-          const inOther = !inThis && state.voteGroups.some((o) => o.id !== grp.id && o.members.includes(p.id));
-          return `
+  const sidePills = (grp, side) => {
+    const list = getVoteGroupSideList(grp, side);
+    const g = ctxById[grp.id];
+    const half = new Set(g ? g.halfBaseMembers || [] : []);
+    return activeParties
+      .map((p) => {
+        const inThis = list.includes(p.id);
+        const inOther =
+          !inThis && state.voteGroups.some((o) => o.id !== grp.id && getVoteGroupSideList(o, side).includes(p.id));
+        const isHalf = side === 'base' && inThis && half.has(p.id);
+        const onCls =
+          side === 'base' ? 'bg-slate-700 text-white border-slate-700 shadow-xs' : 'bg-teal-900 text-white border-teal-900 shadow-xs';
+        const sideText = side === 'base' ? 'baz' : 'yeni';
+        return `
             <button
               type="button"
               data-vg-toggle="${grp.id}"
+              data-vg-side="${side}"
               data-party-id="${p.id}"
               class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold border transition ${
                 inThis
-                  ? 'bg-teal-900 text-white border-teal-900 shadow-xs'
+                  ? onCls
                   : inOther
                     ? 'bg-slate-50 text-slate-400 border-slate-200 hover:bg-slate-100'
                     : 'bg-white text-slate-700 border-slate-200 hover:border-teal-400'
               }"
-              title="${inThis ? 'Gruptan çıkar' : inOther ? 'Başka gruptan buraya taşı' : 'Gruba ekle'}"
+              title="${
+                isHalf
+                  ? 'Yenide grupsuz: baz oyunun yarısı bu grupta, yarısı kendi tekil grubunda sayılır. Çıkarmak için tıklayın.'
+                  : inThis
+                    ? `Grubun ${sideText} üyeliğinden çıkar`
+                    : inOther
+                      ? `Başka grubun ${sideText} üyeliğinden buraya taşı`
+                      : `Grubun ${sideText} üyeliğine ekle`
+              }"
             >
               <span class="w-2 h-2 rounded-full shrink-0" style="background:${p.color}"></span>
-              <span>${escapeHtml(p.short)}</span>
+              <span>${escapeHtml(p.short)}</span>${isHalf ? '<span class="text-[8.5px] opacity-80">½</span>' : ''}
             </button>
           `;
-        })
-        .join('');
+      })
+      .join('');
+  };
+
+  container.innerHTML = state.voteGroups
+    .map((grp) => {
+      const g = ctxById[grp.id];
+      const allListed = [...new Set([...(grp.members || []), ...getVoteGroupSideList(grp, 'base')])];
+      const inactiveMembers = allListed.filter((m) => !isPartyActive(m) && PARTY_MAP[m]);
+      const basePct = g ? g.base : 0;
+      const simPct = g ? g.target : 0;
+      const diffPct = simPct - basePct;
+      const diffSign = diffPct > 0.005 ? '+' : '';
+      const hasAny = g && (g.members.length > 0 || g.baseMembers.length > 0);
+      const badgeCls =
+        g && (g.isMulti || !g.simple)
+          ? 'bg-teal-50 text-teal-900 border-teal-200'
+          : 'bg-slate-50 text-slate-500 border-slate-200';
+      const badgeText = !hasAny
+        ? inactiveMembers.length > 0
+          ? `${inactiveMembers.length} Pasif`
+          : 'Üye seçin'
+        : `%${basePct.toFixed(1)} → %${simPct.toFixed(1)} (${diffSign}${diffPct.toFixed(1)})`;
+      const isSame =
+        !Array.isArray(grp.baseMembers) ||
+        (grp.baseMembers.length === (grp.members || []).length && grp.baseMembers.every((m) => grp.members.includes(m)));
 
       const inactiveAssignedPills = inactiveMembers
         .map((pid) => {
@@ -479,6 +515,7 @@ function renderVoteGroupsUI() {
             <button
               type="button"
               data-vg-toggle="${grp.id}"
+              data-vg-side="both"
               data-party-id="${p.id}"
               class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold border border-dashed bg-teal-50/80 text-teal-900 border-teal-400 hover:bg-rose-50 hover:text-rose-800 hover:border-rose-300 transition"
               title="${escapeHtml(p.name)} (Pasif — aktif edilene kadar ${digerGroupObj ? escapeHtml(digerGroupObj.name) : 'Diğer'} üzerinden hesaplanır). Çıkarmak için tıklayın."
@@ -491,7 +528,7 @@ function renderVoteGroupsUI() {
         })
         .join('');
 
-      const availableInactive = inactiveParties.filter((p) => !grp.members.includes(p.id));
+      const availableInactive = inactiveParties.filter((p) => !allListed.includes(p.id));
       const inactiveSelectHtml =
         availableInactive.length > 0
           ? `<div class="flex items-center gap-1.5 pt-1 border-t border-teal-100">
@@ -502,7 +539,7 @@ function renderVoteGroupsUI() {
                  <option value="">+ Pasif parti ekle (${availableInactive.length})...</option>
                  ${availableInactive
                    .map((p) => {
-                     const otherGrp = state.voteGroups.find((o) => o.id !== grp.id && o.members.includes(p.id));
+                     const otherGrp = state.voteGroups.find((o) => o.id !== grp.id && (o.members || []).includes(p.id));
                      return `<option value="${p.id}">${escapeHtml(p.short)} — ${escapeHtml(p.name)}${otherGrp ? ` (${escapeHtml(otherGrp.name)})` : ''}</option>`;
                    })
                    .join('')}
@@ -510,12 +547,31 @@ function renderVoteGroupsUI() {
              </div>`
           : '';
 
-      const inactiveNote =
-        inactiveMembers.length > 0
-          ? `<div class="text-[9.5px] text-teal-900/75 leading-snug">
-               Pasif üyeler aktif edilene kadar <strong>${digerGroupObj ? escapeHtml(digerGroupObj.name) : "Diğer'in grubu"}</strong> üzerinden hesaplanır.
-             </div>`
-          : '';
+      const notes = [];
+      if (inactiveMembers.length > 0) {
+        notes.push(
+          `Pasif üyeler aktif edilene kadar <strong>${digerGroupObj ? escapeHtml(digerGroupObj.name) : "Diğer'in grubu"}</strong> üzerinden hesaplanır.`
+        );
+      }
+      if (g && g.halfBaseMembers.length > 0) {
+        notes.push(
+          `<strong>${g.halfBaseMembers.map((m) => escapeHtml(PARTY_MAP[m].short)).join(', ')}</strong> yenide grupsuz: baz oyunun yarısı bu grupta, yarısı kendi tekil grubunda sayılır.`
+        );
+      }
+      if (g) {
+        const remnants = g.members.filter((m) => !ctx.baseMemberToVoteGroup[m]);
+        if (remnants.length > 0) {
+          notes.push(
+            `<strong>${remnants.map((m) => escapeHtml(PARTY_MAP[m].short)).join(', ')}</strong> bazda grupsuz: baz oyu gruplar arası hesapta kendi başına (hedefi 0) sayılır, oyu bu grubun hedefine katılır.`
+          );
+        }
+        if (g.members.length === 0 && g.baseMembers.length > 0) {
+          notes.push('Yeni tarafta üye yok: grubun baz oyunun tamamı diğer gruplara dağılır.');
+        }
+      }
+      const notesHtml = notes.length
+        ? `<div class="space-y-0.5 text-[9.5px] text-teal-900/75 leading-snug">${notes.map((n) => `<div>${n}</div>`).join('')}</div>`
+        : '';
 
       return `
         <div class="p-2.5 rounded-lg bg-white border border-teal-200/90 space-y-2 shadow-xs">
@@ -532,7 +588,7 @@ function renderVoteGroupsUI() {
               />
             </div>
             <div class="flex items-center gap-1 shrink-0">
-              <span class="px-1.5 py-0.5 rounded text-[10px] font-bold border tabular-nums ${badgeCls}">${badgeText}</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-bold border tabular-nums ${badgeCls}" title="Grup bazı (baz üyeleri) → simülasyon (yeni üyeleri)">${badgeText}</span>
               <button
                 type="button"
                 data-vg-delete="${grp.id}"
@@ -543,8 +599,29 @@ function renderVoteGroupsUI() {
               </button>
             </div>
           </div>
-          <div class="flex flex-wrap gap-1">${activePills}${inactiveAssignedPills}</div>
-          ${inactiveNote}
+          <div class="space-y-1">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-[9.5px] font-extrabold uppercase tracking-wide text-slate-500">Baz · önceki seçim</span>
+              <span class="text-[9.5px] tabular-nums text-slate-400">%${basePct.toFixed(1)}</span>
+            </div>
+            <div class="flex flex-wrap gap-1">${sidePills(grp, 'base')}</div>
+          </div>
+          <div class="space-y-1">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-[9.5px] font-extrabold uppercase tracking-wide text-teal-800">Yeni · bu seçim</span>
+              <span class="flex items-center gap-1.5">
+                ${
+                  isSame
+                    ? '<span class="text-[9px] text-slate-400">bazla aynı</span>'
+                    : `<button type="button" data-vg-copy-base="${grp.id}" class="text-[9px] font-bold text-teal-700 hover:text-teal-900 underline decoration-dotted" title="Yeni üyeleri baz üyeleriyle aynı yap">Bazı kopyala</button>`
+                }
+                <span class="text-[9.5px] tabular-nums text-teal-700">%${simPct.toFixed(1)}</span>
+              </span>
+            </div>
+            <div class="flex flex-wrap gap-1">${sidePills(grp, 'new')}</div>
+          </div>
+          ${inactiveAssignedPills ? `<div class="flex flex-wrap gap-1">${inactiveAssignedPills}</div>` : ''}
+          ${notesHtml}
           ${inactiveSelectHtml}
         </div>
       `;
@@ -553,7 +630,17 @@ function renderVoteGroupsUI() {
 
   container.querySelectorAll('[data-vg-toggle]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      togglePartyInVoteGroup(btn.getAttribute('data-vg-toggle'), btn.getAttribute('data-party-id'));
+      togglePartyInVoteGroup(
+        btn.getAttribute('data-vg-toggle'),
+        btn.getAttribute('data-party-id'),
+        btn.getAttribute('data-vg-side') || 'both'
+      );
+    });
+  });
+
+  container.querySelectorAll('[data-vg-copy-base]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      copyVoteGroupBaseToNew(btn.getAttribute('data-vg-copy-base'));
     });
   });
 
@@ -561,7 +648,7 @@ function renderVoteGroupsUI() {
     sel.addEventListener('change', () => {
       const pid = sel.value;
       if (pid) {
-        togglePartyInVoteGroup(sel.getAttribute('data-vg-add-inactive'), pid);
+        togglePartyInVoteGroup(sel.getAttribute('data-vg-add-inactive'), pid, 'both');
       }
     });
   });
@@ -595,22 +682,41 @@ function addVoteGroup(customName = '') {
     name,
     color,
     members: [],
+    baseMembers: [],
   });
   state.nextVoteGroupSeq += 1;
   recomputeAndRender();
 }
 
-function togglePartyInVoteGroup(groupId, partyId) {
+/**
+ * Partiyi bir grubun baz ('base'), yeni ('new') ya da iki ('both') üyeliğine ekler/çıkarır.
+ * Her parti her tarafta en fazla bir grupta bulunur.
+ */
+function togglePartyInVoteGroup(groupId, partyId, side = 'both') {
   const targetGrp = state.voteGroups.find((g) => g.id === groupId);
   if (!targetGrp) return;
+  ensureVoteGroupBaseMembers();
 
-  const alreadyIn = targetGrp.members.includes(partyId);
+  const fields = side === 'base' ? ['baseMembers'] : side === 'new' ? ['members'] : ['members', 'baseMembers'];
+  const alreadyIn = fields.some((f) => targetGrp[f].includes(partyId));
+  for (const f of fields) {
+    for (const g of state.voteGroups) {
+      g[f] = g[f].filter((m) => m !== partyId);
+    }
+    if (!alreadyIn) targetGrp[f].push(partyId);
+  }
+  recomputeAndRender();
+}
+
+function copyVoteGroupBaseToNew(groupId) {
+  const targetGrp = state.voteGroups.find((g) => g.id === groupId);
+  if (!targetGrp) return;
+  ensureVoteGroupBaseMembers();
+  const base = [...targetGrp.baseMembers];
   for (const g of state.voteGroups) {
-    g.members = g.members.filter((m) => m !== partyId);
+    if (g.id !== groupId) g.members = g.members.filter((m) => !base.includes(m));
   }
-  if (!alreadyIn) {
-    targetGrp.members.push(partyId);
-  }
+  targetGrp.members = base;
   recomputeAndRender();
 }
 
@@ -618,9 +724,10 @@ function applyVoteGroupPresetBlocks() {
   state.voteGroups = VOTE_GROUP_PRESET_BLOCKS.map((g) => ({
     ...g,
     members: [...g.members],
+    baseMembers: [...g.members],
   }));
   recomputeAndRender();
-  showToast('Siyasi blok şablonu (Muhafazakar, Milliyetçi, Sol/Sosyal Demokrat) yüklendi.');
+  showToast('Siyasi blok şablonu (Muhafazakar, Milliyetçi, Sol/Sosyal Demokrat) yüklendi; baz ve yeni üyelikler aynı.');
 }
 
 /*************************************************************************
@@ -3937,6 +4044,15 @@ function renderProvinceProof(res, selReg = null) {
               </span>
             </div>
             <div class="flex flex-wrap gap-1">${innerChips}</div>
+            ${
+              vg.simple === false && vg.baseWeights
+                ? `<div class="text-[9.5px] text-slate-500 font-semibold">Baz üyeler: ${
+                    Object.keys(vg.baseWeights)
+                      .map((m) => `${escapeHtml(PARTY_MAP[m]?.short || m)}${vg.baseWeights[m] < 1 ? ' (½)' : ''}`)
+                      .join(', ') || '—'
+                  }</div>`
+                : ''
+            }
           </li>
         `;
       })

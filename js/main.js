@@ -981,6 +981,23 @@ function updateSimStatusUI() {
   });
 }
 
+/** Sol sütunda etkin sekmeyi gösterir (yalnızca görünüm; sonucu etkilemez). */
+function setLeftTab(tab) {
+  state.leftTab = tab === 'model' ? 'model' : 'scenario';
+  document.querySelectorAll('[data-left-panel]').forEach((el) => {
+    el.classList.toggle('hidden', el.getAttribute('data-left-panel') !== state.leftTab);
+  });
+  document.querySelectorAll('[data-left-tab]').forEach((btn) => {
+    const active = btn.getAttribute('data-left-tab') === state.leftTab;
+    btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    btn.classList.toggle('bg-white', active);
+    btn.classList.toggle('text-slate-900', active);
+    btn.classList.toggle('shadow-xs', active);
+    btn.classList.toggle('text-slate-500', !active);
+    btn.classList.toggle('hover:text-slate-800', !active);
+  });
+}
+
 /** Sonuç yokken haritayı veri göstermeden çiz (iller gri, ilçe katmanları gizli). */
 function paintEmptyMap() {
   if (typeof mapRuntime === 'undefined' || !mapRuntime.initialized) return;
@@ -1660,6 +1677,12 @@ function safeBoot() {
     computeAndRenderResults(); // sonuç çizimleri simHasRun=false iken atlanır, harita boş çizilir
     updateSimStatusUI();
     document.querySelectorAll('[data-run-sim]').forEach((btn) => btn.addEventListener('click', runSimulationAndRender));
+
+    // Sol sütun sekmeleri (Senaryo & Oylar / Model Ayarları)
+    document.querySelectorAll('[data-left-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => setLeftTab(btn.getAttribute('data-left-tab')));
+    });
+    setLeftTab(state.leftTab || 'scenario');
   } catch (err) {
     console.error('Simülasyon başlatma hatası:', err);
     showToast('Başlatma sırasında bir hata oluştu: ' + (err?.message || err));

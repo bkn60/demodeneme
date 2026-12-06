@@ -42,7 +42,8 @@ const state = {
   alliances: [],          // [{ id, name, color, members: ['akp', 'mhp', ...] }]
   allianceMode: 'allianceSeats', // 'thresholdOnly' (2023) | 'allianceSeats' (2018 ortak havuz)
   nextAllianceSeq: 1,
-  voteGroups: [],         // [{ id, name, color, members: ['mhp', 'iyi', 'zp'] }]
+  voteGroups: [],         // [{ id, name, color, members: [yeni/bu seçim], baseMembers: [baz/önceki seçim] }] (baseMembers yoksa = members)
+  leftTab: 'scenario',    // Sol sütun sekmesi: 'scenario' (Senaryo & Oylar) | 'model' (Model Ayarları) · yalnızca görünüm
   nextVoteGroupSeq: 1,
   swingSharpRatio: 50,    // 0: %100 Yumuşak Geçiş .. 50: 50-50 Karışım (varsayılan) .. 100: %100 Keskin Geçiş
   uncertaintyNational: 0, // Ulusal belirsizlik katsayısı (0: değişim yok .. 100: mutlak rastgelelik)

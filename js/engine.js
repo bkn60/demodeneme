@@ -1880,74 +1880,139 @@ function computeBlendedGroupSubMatrix(
   };
 }
 
+/**
+ * Oy Dağıtım Grupları (baz / yeni üyelikli):
+ * - Her grubun iki üye listesi vardır: baseMembers (önceki seçim) ve members (bu seçim).
+ * - 1. aşamada (gruplar arası) grubun bazı = baz üyelerinin baz oyları (baseWeights ağırlıklı),
+ *   hedefi = yeni üyelerin simülasyon hedefleri toplamı.
+ * - 2. aşamada (grup içi) grubun bölge oyu yeni üyelere, her partinin kendi baz desenine göre
+ *   paylaştırılır (memberBase = yeni üyelerin kendi baz toplamı).
+ * - Bazda bir grupta olup yenide grupsuz kalan partinin baz oyunun yarısı eski grubunda,
+ *   yarısı kendi tekil grubunda sayılır; hedefinin tamamı tekil grubundadır.
+ * - Yenide bir grupta olup bazda grupsuz olan partinin baz oyu, hedefi 0 olan tekil bir
+ *   "baz kalıntısı" grubunda sayılır (gruplar arası toplam baz 100 kalsın diye).
+ */
+function getVoteGroupBaseMembers(grp) {
+  return Array.isArray(grp.baseMembers) ? grp.baseMembers : grp.members || [];
+}
+
+function sumWeighted(weights, valueOf) {
+  let acc = 0;
+  for (const pid of Object.keys(weights)) acc += (weights[pid] || 0) * (valueOf(pid) || 0);
+  return acc;
+}
+
 function buildVoteGroups(voteGroupsInput, sampledNational, activePartiesInput = null, effNatBaseInput = null) {
   const activeParties = activePartiesInput || (typeof getActiveParties === 'function' ? getActiveParties() : PARTIES);
   const activeSet = new Set(activeParties.map((p) => p.id));
   const effNatBase = effNatBaseInput || computeEffectiveNationalBase(activeParties.map((p) => p.id));
 
+  // Üyelikler (her parti her tarafta en fazla bir grupta)
   const memberToVoteGroup = {};
+  const baseMemberToVoteGroup = {};
+  for (const grp of voteGroupsInput || []) {
+    for (const pid of grp.members || []) {
+      if (activeSet.has(pid) && !memberToVoteGroup[pid]) memberToVoteGroup[pid] = grp.id;
+    }
+    for (const pid of getVoteGroupBaseMembers(grp)) {
+      if (activeSet.has(pid) && !baseMemberToVoteGroup[pid]) baseMemberToVoteGroup[pid] = grp.id;
+    }
+  }
+
   const customGroups = [];
   const allGroups = [];
+  const makeGroup = (obj) => {
+    const base = sumWeighted(obj.baseWeights, (pid) => effNatBase[pid]);
+    const target = obj.members.reduce((acc, pid) => acc + (sampledNational[pid] || 0), 0);
+    const memberBase = obj.members.reduce((acc, pid) => acc + (effNatBase[pid] || 0), 0);
+    const bwKeys = Object.keys(obj.baseWeights);
+    const simple =
+      bwKeys.length === obj.members.length &&
+      obj.members.every((pid) => obj.baseWeights[pid] === 1);
+    return {
+      ...obj,
+      isMulti: obj.members.length > 1,
+      simple,
+      base,
+      target,
+      memberBase,
+      diff: target - base,
+      ratio: base > 0.01 ? target / base : 1,
+    };
+  };
 
   for (const grp of voteGroupsInput || []) {
-    const cleanActiveMembers = [];
-    const inactiveMembers = [];
-    for (const pid of grp.members || []) {
-      if (!PARTY_MAP[pid] || memberToVoteGroup[pid]) continue;
-      if (activeSet.has(pid)) {
-        cleanActiveMembers.push(pid);
-        memberToVoteGroup[pid] = grp.id;
-      } else {
-        inactiveMembers.push(pid);
-      }
+    const members = (grp.members || []).filter((pid) => memberToVoteGroup[pid] === grp.id);
+    const baseMembers = getVoteGroupBaseMembers(grp).filter((pid) => baseMemberToVoteGroup[pid] === grp.id);
+    const inactiveMembers = [...new Set([...(grp.members || []), ...getVoteGroupBaseMembers(grp)])].filter(
+      (pid) => PARTY_MAP[pid] && !activeSet.has(pid)
+    );
+    if (members.length === 0 && baseMembers.length === 0) continue;
+    const baseWeights = {};
+    const halfBaseMembers = [];
+    for (const pid of baseMembers) {
+      // Yenide hiçbir grupta değilse baz oyunun yarısı bu grupta kalır
+      const half = !memberToVoteGroup[pid];
+      baseWeights[pid] = half ? 0.5 : 1;
+      if (half) halfBaseMembers.push(pid);
     }
-    if (cleanActiveMembers.length > 0) {
-      const base = cleanActiveMembers.reduce((acc, pid) => acc + (effNatBase[pid] || 0), 0);
-      const target = cleanActiveMembers.reduce((acc, pid) => acc + (sampledNational[pid] || 0), 0);
-      const gObj = {
-        id: grp.id,
-        name: grp.name,
-        color: grp.color,
-        members: cleanActiveMembers,
-        inactiveMembers,
-        isCustom: true,
-        isMulti: cleanActiveMembers.length > 1,
-        base,
-        target,
-        diff: target - base,
-        ratio: base > 0.01 ? target / base : 1,
-      };
-      customGroups.push(gObj);
-      allGroups.push(gObj);
-    }
+    const gObj = makeGroup({
+      id: grp.id,
+      name: grp.name,
+      color: grp.color,
+      members,
+      baseMembers,
+      halfBaseMembers,
+      baseWeights,
+      inactiveMembers,
+      isCustom: true,
+    });
+    customGroups.push(gObj);
+    allGroups.push(gObj);
   }
 
-  // Grupsuz aktif partiler tek başına 1 üyeli grup olarak hareket eder
   for (const p of activeParties) {
     if (!memberToVoteGroup[p.id]) {
-      const base = effNatBase[p.id] || 0;
-      const target = sampledNational[p.id] || 0;
-      allGroups.push({
-        id: `sg_${p.id}`,
-        name: p.short,
-        color: p.color,
-        members: [p.id],
-        inactiveMembers: [],
-        isCustom: false,
-        isMulti: false,
-        base,
-        target,
-        diff: target - base,
-        ratio: base > 0.01 ? target / base : 1,
-      });
+      // Yenide grupsuz: tekil grup (bazda bir gruptaysa baz oyunun yarısıyla)
+      const inBaseGroup = Boolean(baseMemberToVoteGroup[p.id]);
+      allGroups.push(
+        makeGroup({
+          id: `sg_${p.id}`,
+          name: p.short,
+          color: p.color,
+          members: [p.id],
+          baseMembers: [p.id],
+          halfBaseMembers: inBaseGroup ? [p.id] : [],
+          baseWeights: { [p.id]: inBaseGroup ? 0.5 : 1 },
+          inactiveMembers: [],
+          isCustom: false,
+        })
+      );
+    } else if (!baseMemberToVoteGroup[p.id]) {
+      // Yenide bir grupta, bazda grupsuz: baz oyu hedefi 0 olan kalıntı grupta sayılır
+      allGroups.push(
+        makeGroup({
+          id: `sr_${p.id}`,
+          name: `${p.short} (baz)`,
+          color: p.color,
+          members: [],
+          baseMembers: [p.id],
+          halfBaseMembers: [],
+          baseWeights: { [p.id]: 1 },
+          inactiveMembers: [],
+          isCustom: false,
+          isBaseRemnant: true,
+        })
+      );
     }
   }
 
-  const hasMultiMemberVoteGroup = allGroups.some((g) => g.isMulti);
+  const hasMultiMemberVoteGroup = allGroups.some((g) => g.isMulti || !g.simple);
   return {
     allGroups,
     customGroups,
     memberToVoteGroup,
+    baseMemberToVoteGroup,
     hasMultiMemberVoteGroup,
   };
 }
@@ -2110,8 +2175,10 @@ function applyDisplayBases2023(sim) {
     res.baseWinnerId = best;
     res.flipped = res.winnerId !== best;
     for (const g of res.voteGroupBreakdown || []) {
-      const members = g.members || (sim.voteGroupStats || []).find((x) => x.id === g.id)?.members || [];
-      g.basePct = members.reduce((a, pid) => a + (eb[pid] || 0), 0);
+      const stat = (sim.voteGroupStats || []).find((x) => x.id === g.id);
+      const members = g.members || stat?.members || [];
+      const bw = g.baseWeights || stat?.baseWeights || Object.fromEntries(members.map((pid) => [pid, 1]));
+      g.basePct = sumWeighted(bw, (pid) => eb[pid] || 0);
       g.diffPct = g.simPct - g.basePct;
       if (g.memberBase) for (const pid of members) g.memberBase[pid] = eb[pid] || 0;
     }
@@ -2121,7 +2188,10 @@ function applyDisplayBases2023(sim) {
   sim.effectiveNationalBaseCalc = sim.effectiveNationalBase;
   sim.effectiveNationalBase = computeEffectiveNationalBase(ids);
   for (const g of sim.voteGroupStats || []) {
-    g.base = (g.members || []).reduce((a, pid) => a + (sim.effectiveNationalBase[pid] || 0), 0);
+    g.base = g.baseWeights
+      ? sumWeighted(g.baseWeights, (pid) => sim.effectiveNationalBase[pid] || 0)
+      : (g.members || []).reduce((a, pid) => a + (sim.effectiveNationalBase[pid] || 0), 0);
+    g.memberBase = (g.members || []).reduce((a, pid) => a + (sim.effectiveNationalBase[pid] || 0), 0);
   }
 
   // İller
@@ -2329,17 +2399,23 @@ function computeDistrictSimulation(provId, provSimVotes, voteGroupCtx, districtU
 
       const groupProvBase = {};
       const groupProvTarget = {};
+      const groupProvMemberBase = {};
       for (const g of allGroups) {
-        groupProvBase[g.id] = g.members.reduce((acc, pid) => acc + (provBase[pid] || 0), 0);
+        groupProvBase[g.id] = sumWeighted(g.baseWeights, (pid) => provBase[pid]);
         groupProvTarget[g.id] = g.members.reduce((acc, pid) => acc + (provSimVotes[pid] || 0), 0);
+        groupProvMemberBase[g.id] = g.members.reduce((acc, pid) => acc + (provBase[pid] || 0), 0);
       }
 
+      const groupMemberBaseByDist = {};
       for (const dist of districts) {
         const gBase = {};
+        const gMemBase = {};
         for (const g of allGroups) {
-          gBase[g.id] = g.members.reduce((acc, pid) => acc + (distEffBaseById[dist.id][pid] || 0), 0);
+          gBase[g.id] = sumWeighted(g.baseWeights, (pid) => distEffBaseById[dist.id][pid]);
+          gMemBase[g.id] = g.members.reduce((acc, pid) => acc + (distEffBaseById[dist.id][pid] || 0), 0);
         }
         groupBaseByDist[dist.id] = gBase;
+        groupMemberBaseByDist[dist.id] = gMemBase;
       }
 
       // AŞAMA 1: Gruplar arası Yumuşak + Keskin Mashup -> Belirsizlik -> IPF
@@ -2389,6 +2465,7 @@ function computeDistrictSimulation(provId, provSimVotes, voteGroupCtx, districtU
       }
 
       for (const g of allGroups) {
+        if (g.members.length === 0) continue; // baz kalıntısı
         if (g.members.length === 1) {
           const pid = g.members[0];
           for (const dist of districts) {
@@ -2396,7 +2473,7 @@ function computeDistrictSimulation(provId, provSimVotes, voteGroupCtx, districtU
           }
         } else {
           const rowTotalsByDist = {};
-          const gProvBaseVal = groupProvBase[g.id] || 0;
+          const gProvBaseVal = groupProvMemberBase[g.id] || 0;
           const gProvTargetVal = groupProvTarget[g.id] || 0;
 
           const inBaseProv = {};
@@ -2420,7 +2497,7 @@ function computeDistrictSimulation(provId, provSimVotes, voteGroupCtx, districtU
             gProvTargetVal,
             rowTotalsByDist,
             (dist, pid) => distEffBaseById[dist.id][pid] || 0,
-            (dist) => groupBaseByDist[dist.id][g.id] || 0,
+            (dist) => groupMemberBaseByDist[dist.id][g.id] || 0,
             swingSharpRatio,
             35,
             0.002
@@ -2510,13 +2587,15 @@ function computeDistrictSimulation(provId, provSimVotes, voteGroupCtx, districtU
     const voteGroupBreakdown = [];
     if (voteGroupCtx && voteGroupCtx.hasMultiMemberVoteGroup && groupSimByDist) {
       for (const g of voteGroupCtx.customGroups) {
-        if (!g.isMulti) continue;
+        if (!g.isMulti && g.simple) continue;
         const basePct = groupBaseByDist[dist.id] ? (groupBaseByDist[dist.id][g.id] || 0) : 0;
         const simPct = groupSimByDist ? (groupSimByDist[dist.id][g.id] || 0) : 0;
         voteGroupBreakdown.push({
           id: g.id,
           name: g.name,
           color: g.color,
+          baseWeights: g.baseWeights,
+          simple: g.simple,
           basePct,
           simPct,
           diffPct: simPct - basePct,
@@ -2631,6 +2710,7 @@ function runSimulationCore() {
   let ipfStage1Iterations = 0;
   let ipfStage2Iterations = 0;
   const groupBaseByProv = {};
+  const groupMemberBaseByProv = {};
   let provDropPoolByProv = {};
   const groupInternalDropByProv = {};
   let groupSimByProv = null;
@@ -2689,10 +2769,13 @@ function runSimulationCore() {
 
     for (const prov of PROVINCES) {
       const gBase = {};
+      const gMemBase = {};
       for (const g of allGroups) {
-        gBase[g.id] = g.members.reduce((acc, pid) => acc + (provEffBaseById[prov.id][pid] || 0), 0);
+        gBase[g.id] = sumWeighted(g.baseWeights, (pid) => provEffBaseById[prov.id][pid]);
+        gMemBase[g.id] = g.members.reduce((acc, pid) => acc + (provEffBaseById[prov.id][pid] || 0), 0);
       }
       groupBaseByProv[prov.id] = gBase;
+      groupMemberBaseByProv[prov.id] = gMemBase;
       groupInternalDropByProv[prov.id] = {};
     }
 
@@ -2748,6 +2831,7 @@ function runSimulationCore() {
     }
 
     for (const g of allGroups) {
+      if (g.members.length === 0) continue; // baz kalıntısı: partiye oy yazılmaz
       if (g.members.length === 1) {
         const pid = g.members[0];
         for (const prov of PROVINCES) {
@@ -2761,7 +2845,7 @@ function runSimulationCore() {
         const inBaseNat = {};
         const inTargetNat = {};
         for (const pid of g.members) {
-          inBaseNat[pid] = g.base > 1e-9 ? ((nationalBaseByParty[pid] || 0) / g.base) * 100 : (100 / g.members.length);
+          inBaseNat[pid] = g.memberBase > 1e-9 ? ((nationalBaseByParty[pid] || 0) / g.memberBase) * 100 : (100 / g.members.length);
           inTargetNat[pid] = g.target > 1e-9 ? ((sampledNational[pid] || 0) / g.target) * 100 : 0;
         }
         for (const prov of PROVINCES) {
@@ -2774,11 +2858,11 @@ function runSimulationCore() {
           inBaseNat,
           inTargetNat,
           sampledNational,
-          g.base,
+          g.memberBase,
           g.target,
           rowTotalsByProv,
           (prov, pid) => provEffBaseById[prov.id][pid] || 0,
-          (prov) => groupBaseByProv[prov.id][g.id] || 0,
+          (prov) => groupMemberBaseByProv[prov.id][g.id] || 0,
           swingSharpPct,
           45,
           0.002
@@ -2874,7 +2958,7 @@ function runSimulationCore() {
     const voteGroupBreakdown = [];
     if (voteGroupCtx.hasMultiMemberVoteGroup) {
       for (const g of voteGroupCtx.customGroups) {
-        if (!g.isMulti) continue;
+        if (!g.isMulti && g.simple) continue;
         const basePct = groupBaseByProv[prov.id] ? (groupBaseByProv[prov.id][g.id] || 0) : 0;
         const simPct = groupSimByProv ? (groupSimByProv[prov.id][g.id] || 0) : 0;
         const memberBase = {};
@@ -2888,6 +2972,8 @@ function runSimulationCore() {
           name: g.name,
           color: g.color,
           members: g.members,
+          baseWeights: g.baseWeights,
+          simple: g.simple,
           basePct,
           simPct,
           diffPct: simPct - basePct,
