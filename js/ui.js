@@ -551,9 +551,15 @@ function renderVoteGroupsUI() {
         const inactBase = (g && g.inactiveBaseMembers) || [];
         notes.push(
           inactBase.length > 0
-            ? `Pasif <strong>${inactBase.map((m) => escapeHtml(PARTY_MAP[m].short)).join(', ')}</strong>: baz oyu Diğer'e değil bu grubun bazına sayılır (gruplar arası hesapta). Bu seçimde yarışmadığı için hedefe katkısı yoktur.`
+            ? `Pasif <strong>${inactBase.map((m) => escapeHtml(PARTY_MAP[m].short)).join(', ')}</strong>: baz oyu Diğer'den ayrılıp bu grubun bazına sayılır.`
             : 'Pasif üyelerin baz oyu başka bir grubun bazında sayılıyor.'
         );
+        const pseudo = (g && g.pseudoMembers) || [];
+        if (pseudo.length > 0) {
+          notes.push(
+            `Pasif <strong>${pseudo.map((m) => escapeHtml(PARTY_MAP[m].short)).join(', ')}</strong>: hedefi (Diğer'in hedefinden, Diğer'deki baz payı oranında ayrılan pay) bu grupta sayılır; oyu partinin eski coğrafyasına göre dağıtılır ve sonuçta <strong>Diğer</strong> olarak görünür.`
+          );
+        }
       }
       if (g && g.halfBaseMembers.length > 0) {
         notes.push(
@@ -4028,7 +4034,7 @@ function renderProvinceProof(res, selReg = null) {
             const ms = vg.memberSim[m] || 0;
             return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-50 border border-slate-200 text-[10px] font-semibold text-slate-700">
               <span class="w-1.5 h-1.5 rounded-full" style="background:${mp.color}"></span>
-              ${mp.short}: %${mb.toFixed(1)}→<strong>%${ms.toFixed(1)}</strong>
+              ${mp.short}${isPartyActive(m) ? '' : ' <span class="opacity-70">(pasif · Diğer)</span>'}: %${mb.toFixed(1)}→<strong>%${ms.toFixed(1)}</strong>
             </span>`;
           })
           .join('');
