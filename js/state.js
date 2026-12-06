@@ -69,6 +69,8 @@ const state = {
   tableFilter: 'all',
   baseSeats: null,
   sim: null,
+  simHasRun: false, // Simüle Et'e en az bir kez basıldı mı
+  simDirty: true,   // Ayarlar son hesaplamadan sonra değişti mi
 };
 
 

@@ -475,18 +475,9 @@ function setElectionView(view) {
 }
 
 function recomputePresidentialOnly(activeTransferKey = null) {
-  if (!state.sim) return;
-  state.presSim = runPresidentialSimulation(state.sim);
-  renderPresidentialTopCard();
-  renderPresidentialRunoffPanel();
+  // Cumhurbaşkanlığı ayarları da sonucu değiştirir: hesaplama Simüle Et'i bekler
+  markSimDirty();
   renderPresidentialStudio(activeTransferKey);
-  if (state.electionView === 'presidential') {
-    renderSummaryCards();
-    updateMapVisuals();
-    renderDistrictDemoPanel();
-    renderProvinceDetail();
-    renderTableBody();
-  }
 }
 
 function applyPresidentialPreset(presetKey) {
@@ -764,16 +755,24 @@ function setPresRunoffShare(candId, shareToFinalistA, activeInputKind = null) {
   if (!state.presRunoffShares[pairKey]) state.presRunoffShares[pairKey] = {};
   state.presRunoffShares[pairKey][candId] = canonicalFirstShare;
 
-  presSim.runoff = computePresidentialRunoff(presSim);
-  renderPresidentialTopCard();
-  renderPresidentialRunoffPanel(candId, activeInputKind);
+  markSimDirty();
+  syncRunoffInputsFromState(candId, activeInputKind);
+}
 
-  if (state.electionView === 'presidential' && state.presRoundView === 2) {
-    renderMainMapPresLegend();
-    updateMapVisuals();
-    renderDistrictDemoPanel();
-    renderProvinceDetail();
-    renderTableBody();
+/** 2. tur dağıtım kutularını kaydedilmiş oranlarla eşitler (sonuçlara dokunmaz). */
+function syncRunoffInputsFromState(activeCandId = null, activeInputKind = null) {
+  const presSim = state.presSim;
+  if (!presSim || !presSim.runoff) return;
+  const preview = computePresidentialRunoff(presSim);
+  const listEl = document.getElementById('presRunoffTransfersContainer');
+  if (!preview || !listEl) return;
+  for (const t of preview.transfersList || []) {
+    const inpA = listEl.querySelector(`[data-runoff-input-a="${t.id}"]`);
+    const inpB = listEl.querySelector(`[data-runoff-input-b="${t.id}"]`);
+    const sl = listEl.querySelector(`[data-runoff-slider="${t.id}"]`);
+    if (inpA && !(t.id === activeCandId && activeInputKind === 'a')) inpA.value = Number(t.shareA.toFixed(1));
+    if (inpB && !(t.id === activeCandId && activeInputKind === 'b')) inpB.value = Number(t.shareB.toFixed(1));
+    if (sl && !(t.id === activeCandId && activeInputKind === 'slider')) sl.value = Number(t.shareB.toFixed(1));
   }
 }
 
@@ -795,16 +794,8 @@ function applyPresRunoffQuickSplit(eliminatedShareToA) {
   }
   state.presRunoffShares[pairKey] = store;
 
-  presSim.runoff = computePresidentialRunoff(presSim);
-  renderPresidentialTopCard();
-  renderPresidentialRunoffPanel();
-  if (state.electionView === 'presidential' && state.presRoundView === 2) {
-    renderSummaryCards();
-    updateMapVisuals();
-    renderDistrictDemoPanel();
-    renderProvinceDetail();
-    renderTableBody();
-  }
+  markSimDirty();
+  syncRunoffInputsFromState();
   showToast(`Elenen aday oyları %${clamped} / %${100 - clamped} olarak ayarlandı.`);
 }
 
@@ -813,16 +804,8 @@ function resetPresRunoffShares() {
   const runoff = presSim?.runoff;
   if (!runoff) return;
   delete state.presRunoffShares[runoff.pairKey];
-  presSim.runoff = computePresidentialRunoff(presSim);
-  renderPresidentialTopCard();
-  renderPresidentialRunoffPanel();
-  if (state.electionView === 'presidential' && state.presRoundView === 2) {
-    renderSummaryCards();
-    updateMapVisuals();
-    renderDistrictDemoPanel();
-    renderProvinceDetail();
-    renderTableBody();
-  }
+  markSimDirty();
+  syncRunoffInputsFromState();
   showToast('2. tur oy dağıtımı varsayılana (finalistler %100, elenenler 50/50) sıfırlandı.');
 }
 
@@ -893,18 +876,6 @@ function applyPreset(presetName) {
   recomputeAndRender();
 }
 
-function rerollScenario() {
-  state.simSeed = (Math.floor(Math.random() * 0x7fffffff) ^ Date.now()) >>> 0;
-  state.drawCount += 1;
-  if (state.uncertaintyNational === 0 && state.uncertaintyProvince === 0 && state.uncertaintyDistrict === 0) {
-    state.uncertaintyNational = 15;
-    state.uncertaintyProvince = 20;
-    state.uncertaintyDistrict = 20;
-    showToast('Örneklem çekmek için varsayılan belirsizlik (15 ulusal · 20 il · 20 ilçe) açıldı.');
-  }
-  recomputeAndRender();
-}
-
 /**
  * Diğer = 100 − (Diğer dışındaki aktif partilerin toplamı). Elle girilemez.
  * Toplam 100'ü aşarsa Diğer 0 olur.
@@ -916,8 +887,107 @@ function syncDigerRemainder() {
   state.targetVotes.diger = Number(Math.max(0, 100 - others).toFixed(2));
 }
 
-function recomputeAndRender(activeInputPartyId = null) {
+/*************************************************************************
+ * SİMÜLE ET: Sonucu değiştiren her ayar yalnızca girişleri günceller ve sonucu
+ * "güncel değil" olarak işaretler; hesaplama yalnızca Simüle Et ile yapılır.
+ *************************************************************************/
+// Sonucu etkileyen ayarlar: gösterilen sonuçlar, hesaplandıkları andaki bu ayarlarla çizilir
+const SIM_STATE_KEYS = [
+  'targetVotes', 'activePartyIds', 'seatSystem', 'thresholdEnabled', 'thresholdPct',
+  'turnoutParty', 'turnoutNonVoters', 'alliances', 'allianceMode', 'voteGroups',
+  'swingSharpRatio', 'uncertaintyNational', 'uncertaintyProvince', 'uncertaintyDistrict',
+  'ipfEnabled', 'simSeed', 'drawCount', 'presCandidates', 'presTransfers', 'presRunoffShares',
+];
+let simStateSnapshot = null; // son hesaplamadaki ayarlar
+let simRenderMode = 'live'; // 'live' | 'sim'
+let simLiveSaved = null;
+
+function pickSimState() {
+  return Object.fromEntries(SIM_STATE_KEYS.map((k) => [k, state[k]]));
+}
+
+/** Sonuç çizimini son hesaplamanın ayarlarıyla yapar (girişler canlı kalır). */
+function withSimState(fn, args) {
+  if (!simStateSnapshot || simRenderMode === 'sim') return fn.apply(null, args);
+  simLiveSaved = pickSimState();
+  Object.assign(state, simStateSnapshot);
+  simRenderMode = 'sim';
+  try {
+    return fn.apply(null, args);
+  } finally {
+    simStateSnapshot = pickSimState();
+    Object.assign(state, simLiveSaved);
+    simLiveSaved = null;
+    simRenderMode = 'live';
+  }
+}
+
+/** Sonuç çizimi içinden çağrılan giriş panelleri her zaman canlı ayarları gösterir. */
+function withLiveState(fn, args) {
+  if (simRenderMode !== 'sim' || !simLiveSaved) return fn.apply(null, args);
+  const snap = pickSimState();
+  Object.assign(state, simLiveSaved);
+  simRenderMode = 'live';
+  try {
+    return fn.apply(null, args);
+  } finally {
+    simLiveSaved = pickSimState();
+    Object.assign(state, snap);
+    simRenderMode = 'sim';
+  }
+}
+
+function updateSimStatusUI() {
+  const pending = !state.simHasRun;
+  const stale = state.simHasRun && state.simDirty;
+  document.body.classList.toggle('sim-pending', pending);
+  document.body.classList.toggle('sim-stale', stale);
+  const banner = document.getElementById('simStatusBanner');
+  const text = document.getElementById('simStatusText');
+  if (banner && text) {
+    if (pending) {
+      banner.className = 'flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-2xl border-2 border-emerald-300 bg-emerald-50 text-emerald-950 text-xs font-semibold';
+      text.innerHTML = "Henüz sonuç yok. Ayarlarını yapıp <strong>Simüle Et</strong>'e bas.";
+    } else if (stale) {
+      banner.className = 'flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-2xl border-2 border-amber-400 bg-amber-50 text-amber-950 text-xs font-semibold';
+      text.innerHTML = "⚠️ Ayarlar değişti; gösterilen sonuçlar <strong>güncel değil</strong>. Yeni sonuç için <strong>Simüle Et</strong>'e bas.";
+    } else {
+      banner.className = 'flex flex-wrap items-center justify-between gap-2 px-4 py-2 rounded-2xl border border-slate-200 bg-white text-slate-600 text-xs font-semibold';
+      text.innerHTML = '✓ Sonuçlar güncel ayarlarla hesaplandı.';
+    }
+  }
+  document.querySelectorAll('[data-run-sim]').forEach((btn) => {
+    btn.classList.toggle('sim-run-attention', pending || stale);
+  });
+}
+
+/** Sonucu değiştiren bir ayar değişti: girişleri güncelle, sonucu güncel değil olarak işaretle. */
+function markSimDirty(activeInputPartyId = null) {
   syncDigerRemainder();
+  state.simDirty = true;
+  updatePartyControlsUI(activeInputPartyId);
+  updateSimStatusUI();
+}
+
+function recomputeAndRender(activeInputPartyId = null) {
+  markSimDirty(activeInputPartyId);
+}
+
+/** Simüle Et: o anki ayarlarla hesaplar ve bütün sonuçları çizer. */
+function runSimulationAndRender() {
+  syncDigerRemainder();
+  // Belirsizlik açıksa her basışta yeni örneklem çekilir (eski "Yeni Örneklem" düğmesinin işlevi)
+  if (state.simHasRun && (state.uncertaintyNational > 0 || state.uncertaintyProvince > 0 || state.uncertaintyDistrict > 0)) {
+    state.simSeed = (Math.floor(Math.random() * 0x7fffffff) ^ Date.now()) >>> 0;
+    state.drawCount += 1;
+  }
+  computeAndRenderResults();
+  state.simHasRun = true;
+  state.simDirty = false;
+  updateSimStatusUI();
+}
+
+function computeAndRenderResults(activeInputPartyId = null) {
   state.baseSeats = computeBaselineSeats(
     state.thresholdEnabled,
     state.seatSystem,
@@ -926,6 +996,7 @@ function recomputeAndRender(activeInputPartyId = null) {
   );
   state.sim = runSimulation();
   state.presSim = typeof runPresidentialSimulation === 'function' ? runPresidentialSimulation(state.sim) : null;
+  simStateSnapshot = JSON.parse(JSON.stringify(pickSimState()));
   updatePartyControlsUI(activeInputPartyId);
   renderSummaryCards();
   updateMapVisuals();
@@ -1066,7 +1137,6 @@ function bindAllEvents() {
     state.ipfEnabled = e.target.checked;
     recomputeAndRender();
   });
-  document.getElementById('rerollUncertaintyBtn').addEventListener('click', rerollScenario);
   document.getElementById('resetUncertaintyBtn').addEventListener('click', () => {
     state.uncertaintyNational = 0;
     state.uncertaintyProvince = 0;
@@ -1512,6 +1582,29 @@ function bindAllEvents() {
   }
 }
 
+// Sonuç çizen fonksiyonlar son hesaplamanın ayarlarıyla, giriş panelleri canlı ayarlarla çizilir
+(function wrapRenderersForSimSnapshot() {
+  const resultFns = [
+    'renderSummaryCards', 'updateMapVisuals', 'renderDistrictDemoPanel', 'renderProvinceDetail', 'renderTableBody',
+    'renderNationalVotesCard', 'renderMilliBakiyeInspector', 'renderMapSideResultsPanel', 'renderPresidentialTopCard',
+    'renderMainMapPartyLegend', 'renderDistrictMapPartyLegend', 'renderMainMapAllianceLegend',
+    'renderDistrictMapAllianceLegend', 'renderMainMapPresLegend', 'renderDistrictMapPresLegend',
+    'showMapTooltip', 'showDistrictTooltip', 'zoomMainMapToProvince',
+  ];
+  const liveFns = [
+    'updatePartyControlsUI', 'updateTurnoutUI', 'updateSwingBlendUI', 'updateUncertaintyUI', 'renderVoteGroupsUI',
+    'renderAlliancesUI', 'renderPresidentialStudio', 'renderPresidentialRunoffPanel', 'renderAddPartyDrawer',
+  ];
+  for (const name of resultFns) {
+    const orig = window[name];
+    if (typeof orig === 'function') window[name] = function (...args) { return withSimState(orig, args); };
+  }
+  for (const name of liveFns) {
+    const orig = window[name];
+    if (typeof orig === 'function') window[name] = function (...args) { return withLiveState(orig, args); };
+  }
+})();
+
 function safeBoot() {
   try {
     buildPartyControlsOnce();
@@ -1519,7 +1612,13 @@ function safeBoot() {
     populatePresidentialStaticSelectorsOnce();
     bindAllEvents();
     initMapCanvas();
-    recomputeAndRender();
+    // Yapılar hazırlanır ama sonuçlar Simüle Et'e basılana kadar gizli kalır
+    syncDigerRemainder();
+    computeAndRenderResults();
+    state.simHasRun = false;
+    state.simDirty = true;
+    updateSimStatusUI();
+    document.querySelectorAll('[data-run-sim]').forEach((btn) => btn.addEventListener('click', runSimulationAndRender));
   } catch (err) {
     console.error('Simülasyon başlatma hatası:', err);
     showToast('Başlatma sırasında bir hata oluştu: ' + (err?.message || err));
