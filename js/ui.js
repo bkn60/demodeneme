@@ -436,7 +436,6 @@ function renderVoteGroupsUI() {
   const activeParties = getActiveParties();
   const inactiveParties = getInactiveParties();
   const effNatBase = sim.effectiveNationalBase || computeEffectiveNationalBase();
-  const digerGroupObj = state.voteGroups.find((g) => (g.members || []).includes('diger'));
   // Canlı ayarlarla grup bazı/hedefi (simülasyon oyları = son hesaplamanın ülke sonucu)
   const ctx = buildVoteGroups(state.voteGroups, sim.weightedNational || {}, activeParties, effNatBase);
   const ctxById = Object.fromEntries(ctx.allGroups.map((g) => [g.id, g]));
@@ -518,7 +517,7 @@ function renderVoteGroupsUI() {
               data-vg-side="both"
               data-party-id="${p.id}"
               class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold border border-dashed bg-teal-50/80 text-teal-900 border-teal-400 hover:bg-rose-50 hover:text-rose-800 hover:border-rose-300 transition"
-              title="${escapeHtml(p.name)} (Pasif — aktif edilene kadar ${digerGroupObj ? escapeHtml(digerGroupObj.name) : 'Diğer'} üzerinden hesaplanır). Çıkarmak için tıklayın."
+              title="${escapeHtml(p.name)} (Pasif — baz oyu Diğer'e değil bu grubun bazına sayılır; aktif edildiğinde yeni üyeliği de geçerli olur). Çıkarmak için tıklayın."
             >
               <span class="w-2 h-2 rounded-full shrink-0 opacity-75" style="background:${p.color}"></span>
               <span>${escapeHtml(p.short)}</span>
@@ -549,8 +548,11 @@ function renderVoteGroupsUI() {
 
       const notes = [];
       if (inactiveMembers.length > 0) {
+        const inactBase = (g && g.inactiveBaseMembers) || [];
         notes.push(
-          `Pasif üyeler aktif edilene kadar <strong>${digerGroupObj ? escapeHtml(digerGroupObj.name) : "Diğer'in grubu"}</strong> üzerinden hesaplanır.`
+          inactBase.length > 0
+            ? `Pasif <strong>${inactBase.map((m) => escapeHtml(PARTY_MAP[m].short)).join(', ')}</strong>: baz oyu Diğer'e değil bu grubun bazına sayılır (gruplar arası hesapta). Bu seçimde yarışmadığı için hedefe katkısı yoktur.`
+            : 'Pasif üyelerin baz oyu başka bir grubun bazında sayılıyor.'
         );
       }
       if (g && g.halfBaseMembers.length > 0) {
