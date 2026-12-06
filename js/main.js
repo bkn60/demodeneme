@@ -835,6 +835,7 @@ function applyPreset(presetName) {
     state.activePartyIds = [...DEFAULT_ACTIVE_PARTY_IDS];
     state.targetVotes = { ...PRESETS.base2023 };
     state.swingSharpRatio = 50;
+    state.swingSharpRatioGroups = 50;
     state.turnoutParty = Object.fromEntries([...TURNOUT_PARTY_IDS, 'diger'].map((id) => [id, 100]));
     state.turnoutNonVoters = 0;
     state.uncertaintyNational = 0;
@@ -887,7 +888,7 @@ function syncDigerRemainder() {
 const SIM_STATE_KEYS = [
   'targetVotes', 'activePartyIds', 'seatSystem', 'thresholdEnabled', 'thresholdPct',
   'turnoutParty', 'turnoutNonVoters', 'alliances', 'allianceMode', 'voteGroups',
-  'swingSharpRatio', 'uncertaintyNational', 'uncertaintyProvince', 'uncertaintyDistrict',
+  'swingSharpRatio', 'swingSharpRatioGroups', 'uncertaintyNational', 'uncertaintyProvince', 'uncertaintyDistrict',
   'ipfEnabled', 'simSeed', 'drawCount', 'presCandidates', 'presTransfers', 'presRunoffShares', 'presRunoffNone', 'presNonVoterTransfers',
 ];
 let simStateSnapshot = null; // son hesaplamadaki ayarlar
@@ -1140,17 +1141,17 @@ function bindAllEvents() {
     });
   }
 
-  // Yumuşak <-> Keskin Geçiş slider & hızlı oran düğmeleri
-  const swingSlider = document.getElementById('swingSharpRatioSlider');
-  if (swingSlider) {
-    swingSlider.addEventListener('input', (e) => {
-      state.swingSharpRatio = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+  // Yumuşak <-> Keskin Geçiş: partiler arası ve gruplar arası için ayrı slider & hızlı oran düğmeleri
+  const swingKey = (el) => (el.getAttribute('data-swing-target') === 'group' ? 'swingSharpRatioGroups' : 'swingSharpRatio');
+  document.querySelectorAll('input[type="range"][data-swing-target]').forEach((slider) => {
+    slider.addEventListener('input', (e) => {
+      state[swingKey(slider)] = Math.max(0, Math.min(100, Number(e.target.value) || 0));
       recomputeAndRender();
     });
-  }
+  });
   document.querySelectorAll('.swing-preset-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      state.swingSharpRatio = Math.max(0, Math.min(100, Number(btn.getAttribute('data-swing-preset')) || 0));
+      state[swingKey(btn)] = Math.max(0, Math.min(100, Number(btn.getAttribute('data-swing-preset')) || 0));
       recomputeAndRender();
     });
   });

@@ -243,19 +243,29 @@ function updatePartyControlsUI(activeInputPartyId = null) {
 }
 
 function updateSwingBlendUI() {
-  const sharp = Math.max(0, Math.min(100, Math.round(Number(state.swingSharpRatio) ?? 50)));
-  const soft = 100 - sharp;
-
-  const slider = document.getElementById('swingSharpRatioSlider');
-  if (slider) slider.value = sharp;
-  const softLbl = document.getElementById('swingSoftLabel');
-  if (softLbl) softLbl.textContent = `Yumuşak: %${soft}`;
-  const sharpLbl = document.getElementById('swingSharpLabel');
-  if (sharpLbl) sharpLbl.textContent = `Keskin: %${sharp}`;
+  const clamp = (v) => Math.max(0, Math.min(100, Math.round(Number(v) ?? 50)));
+  const vals = {
+    party: clamp(state.swingSharpRatio),
+    group: clamp(state.swingSharpRatioGroups ?? state.swingSharpRatio),
+  };
+  const ids = {
+    party: ['swingSharpRatioSlider', 'swingSoftLabel', 'swingSharpLabel'],
+    group: ['swingSharpRatioGroupsSlider', 'swingSoftGroupLabel', 'swingSharpGroupLabel'],
+  };
+  for (const target of ['party', 'group']) {
+    const sharp = vals[target];
+    const [sliderId, softId, sharpId] = ids[target];
+    const slider = document.getElementById(sliderId);
+    if (slider) slider.value = sharp;
+    const softLbl = document.getElementById(softId);
+    if (softLbl) softLbl.textContent = `Yumuşak: %${100 - sharp}`;
+    const sharpLbl = document.getElementById(sharpId);
+    if (sharpLbl) sharpLbl.textContent = `Keskin: %${sharp}`;
+  }
 
   document.querySelectorAll('.swing-preset-btn').forEach((btn) => {
-    const presetVal = Number(btn.getAttribute('data-swing-preset'));
-    const active = presetVal === sharp;
+    const target = btn.getAttribute('data-swing-target') === 'group' ? 'group' : 'party';
+    const active = Number(btn.getAttribute('data-swing-preset')) === vals[target];
     btn.className = active
       ? 'swing-preset-btn px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-sky-600 text-white border border-sky-600 transition shadow-xs'
       : 'swing-preset-btn px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-white hover:bg-sky-100 text-sky-900 border border-sky-200 transition';
@@ -3762,8 +3772,12 @@ function renderProvinceProof(res, selReg = null) {
   const dropPool = res.provDropPool || 0;
   const softPct = sim.swingSoftPct ?? 50;
   const sharpPct = sim.swingSharpPct ?? 50;
-  const blendBadgeText =
-    sharpPct === 0
+  const blendText = (sharp) =>
+    sharp === 0 ? '%100 Yumuşak' : sharp === 100 ? '%100 Keskin' : `%${100 - sharp} Yumuşak + %${sharp} Keskin`;
+  const groupSharpPct = sim.swingSharpGroupPct ?? sharpPct;
+  const blendBadgeText = sim.hasMultiMemberVoteGroup
+    ? `Gruplar: ${blendText(groupSharpPct)} · Partiler: ${blendText(sharpPct)}`
+    : sharpPct === 0
       ? '%100 Yumuşak Geçiş'
       : sharpPct === 100
         ? '%100 Keskin Geçiş'

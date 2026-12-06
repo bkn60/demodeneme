@@ -2450,7 +2450,8 @@ function runSimulation() {
   return sim;
 }
 
-function computeDistrictSimulation(provId, provSimVotes, voteGroupCtx, districtUncertainty, simSeed, swingSharpRatio = 50, activePartiesInput = null) {
+function computeDistrictSimulation(provId, provSimVotes, voteGroupCtx, districtUncertainty, simSeed, swingSharpRatio = 50, activePartiesInput = null, swingSharpRatioGroups = null) {
+  const groupSharpRatio = swingSharpRatioGroups ?? swingSharpRatio;
   const allDistData = getProvinceDistrictsDataMap();
   if (!allDistData || !allDistData[provId]) {
     return null;
@@ -2588,7 +2589,7 @@ function computeDistrictSimulation(provId, provSimVotes, voteGroupCtx, districtU
         groupProvBase,
         groupProvTarget,
         (dist) => groupBaseByDist[dist.id],
-        swingSharpRatio,
+        groupSharpRatio,
         35,
         0.002
       );
@@ -2839,8 +2840,14 @@ function runSimulationCore() {
     normTarget[p.id] = totalTarget > 0 ? (raw / totalTarget) * 100 : (nationalBaseByParty[p.id] || 0);
   }
 
+  // Partiler arası geçiş (grup yokken ve grup içinde) ve gruplar arası geçiş (1. aşama) ayrı ayarlanır
   const swingSharpPct = Math.max(0, Math.min(100, Math.round(Number(state.swingSharpRatio) ?? 50)));
   const swingSoftPct = 100 - swingSharpPct;
+  const swingSharpGroupPct = Math.max(
+    0,
+    Math.min(100, Math.round(Number(state.swingSharpRatioGroups ?? state.swingSharpRatio) ?? 50))
+  );
+  const swingSoftGroupPct = 100 - swingSharpGroupPct;
 
   // 2. Stokastik Dirichlet Ulusal Örnekleme (yalnızca aktif partiler üzerinden)
   const isStochastic = state.uncertaintyNational > 0 || state.uncertaintyProvince > 0 || state.uncertaintyDistrict > 0;
@@ -2966,14 +2973,14 @@ function runSimulationCore() {
       groupBaseNational,
       groupTargetNational,
       (prov) => groupBaseByProv[prov.id],
-      swingSharpPct,
+      swingSharpGroupPct,
       45,
       0.002
     );
     provDropPoolByProv = gBlended.dropPoolByRegion;
     ipfStage1Iterations = gBlended.swingIpfIterations;
     ipfMaxErrPct = Math.max(ipfMaxErrPct, gBlended.swingIpfMaxErrPct);
-    if (swingSharpPct > 0 || state.ipfEnabled) ipfApplied = true;
+    if (swingSharpGroupPct > 0 || swingSharpPct > 0 || state.ipfEnabled) ipfApplied = true;
 
     let groupMatrix = gBlended.mashupMatrix;
     if (state.uncertaintyProvince > 0) {
@@ -3000,8 +3007,8 @@ function runSimulationCore() {
     groupSimByProv = groupMatrix;
 
     // AŞAMA 2: Her çok üyeli grubun kendi içinde Yumuşak + Keskin Mashup -> İl Belirsizliği -> IPF
-    provSoftMatrix = swingSoftPct > 0 ? {} : null;
-    provSharpMatrix = swingSharpPct > 0 ? {} : null;
+    provSoftMatrix = swingSoftPct > 0 || swingSoftGroupPct > 0 ? {} : null;
+    provSharpMatrix = swingSharpPct > 0 || swingSharpGroupPct > 0 ? {} : null;
     provMashupMatrix = {};
     for (const prov of PROVINCES) {
       rawProvinceMatrix[prov.id] = {};
@@ -3251,7 +3258,8 @@ function runSimulationCore() {
           state.uncertaintyDistrict,
           state.simSeed,
           swingSharpPct,
-          activeParties
+          activeParties,
+          swingSharpGroupPct
         );
         if (dSim) {
           districtDemos[pidNum] = dSim;
@@ -3538,6 +3546,8 @@ function runSimulationCore() {
     regionsById,
     swingSoftPct,
     swingSharpPct,
+    swingSoftGroupPct,
+    swingSharpGroupPct,
     totalTarget,
     normTarget,
     totalWeightedVotes: totalWeightedSum,
