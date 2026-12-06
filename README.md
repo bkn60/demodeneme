@@ -55,6 +55,7 @@ Bu deneme sürümü, önceki tüm özellikleri (2023 Bazlı Kayıp-Paylaşım Sw
    - 1. aşamada (gruplar arası) grubun bazı Baz üyelerinin önceki seçim oylarından, hedefi Yeni üyelerinin simülasyon oylarından hesaplanır. 2. aşamada grubun bölge oyu Yeni üyelere, her partinin kendi baz desenine göre paylaştırılır.
    - Bazda bir grupta olup yenide grupsuz kalan partinin (örn. bir gruptan ayrılan parti) baz oyunun yarısı eski grubunda, yarısı kendi tekil grubunda sayılır (kartta **½** işareti); hedefinin tamamı tekil grubundadır.
    - Bazda grupsuz olup yenide bir gruba giren partinin baz oyu gruplar arası hesapta kendi başına, hedefi 0 olarak sayılır; oyları yeni grubunun hedefine katılır.
+   - **Pasif partiler:** Bir grubun Baz üyeliğine eklenen pasif partinin baz oyu (her il ve ilçede) Diğer'den ayrılır ve tamamı o grubun bazına sayılır; parti bu seçimde yarışmadığı için hedefe katkısı yoktur, oyu gruptaki aktif partilere dağılır. Hiçbir gruba eklenmemiş pasif partiler eskisi gibi Diğer'de kalır. Pasif parti eklendiğinde baz ve yeni tarafa birlikte eklenir; aktif edildiğinde yeni üyeliği de geçerli olur.
    - **Blok Şablonu** baz ve yeni üyelikleri aynı yazar; **Bazı kopyala** bir grubun yeni üyelerini baz üyeleriyle eşitler. Baz üyeliği tanımlı olmayan eski gruplar baz = yeni kabul edilir ve öncekiyle birebir aynı sonucu verir.
    - İl dökümündeki grup kanıtında, baz üyeliği yeniden farklı olan gruplar için baz üyeler ayrıca listelenir.
 
