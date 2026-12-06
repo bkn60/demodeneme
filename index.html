@@ -165,6 +165,9 @@
             </label>
           </div>
         </div>
+        <div id="thresholdIgnoredWarning" role="status" class="hidden mt-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-300 text-[11px] font-semibold text-amber-900">
+          ⚠️ Hiçbir parti veya ittifak barajı geçemedi; baraj yok sayıldı ve vekiller tüm partiler arasında dağıtıldı.
+        </div>
 
         <!-- 600 MV Yığılmış Parlamento Çubuğu -->
         <div class="mt-3 relative">
@@ -477,6 +480,9 @@
               Toplam: %100.0
             </span>
           </div>
+          <p id="totalOverWarning" role="status" class="hidden text-[10.5px] leading-snug font-semibold text-amber-900 bg-amber-50 border border-amber-300 rounded-lg px-2 py-1">
+            —
+          </p>
           <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-1.5 text-[11px]">
             <button type="button" data-preset="base2023" class="preset-btn px-2.5 py-1.5 rounded-xl font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 transition">
               2023 Gerçek
@@ -1110,18 +1116,9 @@
             </div>
           </div>
 
-          <!-- Yer Tutucu Uyarısı ve CSV/JSON 2023 Veri İçe Aktarma Şeridi -->
+          <!-- İlçe Veri Kaynağı Bilgi Şeridi -->
           <div id="districtDataNoticeBar" class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-700 flex flex-wrap items-center justify-between gap-2">
             <span id="districtDataNoticeText" class="leading-snug">—</span>
-            <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-              <input id="districtDataFileInput" type="file" accept=".csv,.json" class="hidden" />
-              <button id="importDistrictDataBtn" type="button" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[10.5px] transition shadow-xs">
-                📥 2023 Veri Yükle (CSV/JSON)
-              </button>
-              <button id="downloadDistrictCsvTemplateBtn" type="button" class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-semibold text-[10.5px] transition">
-                📄 Şablon CSV
-              </button>
-            </div>
           </div>
 
           <!-- Özet ve İl Uyumlama (IPF) Bilgi Çubuğu -->
@@ -1221,12 +1218,12 @@
   <script src="js/presidential.js?v=11.9"></script>
   <script src="js/turkey-districts-data.js?v=11.16"></script>
   <script src="js/calc-bases-data.js?v=11.21"></script>
-  <script src="js/state.js?v=11.16"></script>
+  <script src="js/state.js?v=11.21"></script>
   <script src="js/math.js?v=11.9"></script>
-  <script src="js/engine.js?v=11.19"></script>
+  <script src="js/engine.js?v=11.21"></script>
   <script src="js/turkey-map-data.js?v=11.1"></script>
   <script src="js/map.js?v=11.9"></script>
-  <script src="js/ui.js?v=11.19"></script>
-  <script src="js/main.js?v=11.16"></script>
+  <script src="js/ui.js?v=11.21"></script>
+  <script src="js/main.js?v=11.21"></script>
 </body>
 </html>

@@ -16,7 +16,6 @@ Bu deneme sürümü, önceki tüm özellikleri (2023 Bazlı Kayıp-Paylaşım Sw
    - 2023'te kendi adıyla seçime giren **tüm partiler** (pasif/eklenebilir olanlar dahil: Memleket, Genç Parti, AP, SOL, TKP, ANAP, Millet, Vatan, AB, HAK-PAR, HKP, Milli Yol) gerçek oylarını taşır. Bir il veya ilçede sonucu olmayan partiler **0,01** ile başlar. Yalnız ittifaka verilen oylar ittifak üyelerine kendi oyları oranında dağıtılır. TKH, YP, GBP ve bağımsızlar **Diğer** içindedir.
    - **Millet İttifakı ortak listeleri:** 2023'te yalnız CHP'nin liste çıkardığı 9 ilde (Adıyaman, Çorum, Erzincan, Hakkari, Rize, Van, Batman, Bartın, Düzce) CHP oyundan İYİ Parti'nin, yalnız İYİ'nin liste çıkardığı 7 ilde (Bitlis, Çankırı, Gümüşhane, Muş, Yozgat, Aksaray, Bayburt) İYİ oyundan CHP'nin aynı ilçedeki 2018 oy oranı çıkarılıp ilgili partiye aktarılmıştır; il değerleri ilçe toplamıdır.
    - Kaynak: YSK açık veri ilçe agregesi, [Türkiye Seçim Tarihi Atlası](https://hamikumbasar.github.io/turkiye-secim-haritasi/) üzerinden (CC BY-SA 4.0). Asıl kaynaklar: YSK, TÜİK.
-   - **📥 2023 Veri Yükle (CSV/JSON)** ve **📄 Şablon CSV** düğmeleriyle ilçe verileri tarayıcıdan değiştirilebilir.
 4. **Güncel Milletvekili Dağılımı (YSK 2026/109):**
    - İl ve seçim bölgesi vekil sayıları YSK'nın 27/2/2026 tarihli ve 2026/109 sayılı kararına göredir (31/12/2025 nüfusu, Resmî Gazete 3/3/2026). İstanbul 96 (35/25/36), Ankara 37 (13/11/13; Güdül 3. bölgede), İzmir 28 (14/14), Bursa 21 (11/10).
 
