@@ -1347,7 +1347,7 @@ function renderPresidentialTopCard() {
   if (ipfEl) {
     ipfEl.innerHTML = `
       <span><strong>81 İl → Ulusal Hedef IPF:</strong> ${presSim.provIpfIterations} adım (maks hata %${presSim.provIpfMaxErrPct.toFixed(3)})</span>
-      <span>${presSim.candidates.length} Aday · ~${(presSim.totalValidVotes / 1e6).toFixed(1)}M oy · ${presSim.elapsedMs.toFixed(1)} ms</span>
+      <span>${presSim.candidates.length} Aday · ~${(presSim.totalValidVotes / 1e6).toFixed(1)}M geçerli oy${presSim.turnoutSummary?.turnout != null ? ` · Katılım %${presSim.turnoutSummary.turnout.toFixed(2)}` : ''} · ${presSim.elapsedMs.toFixed(1)} ms</span>
     `;
   }
 
@@ -1707,6 +1707,7 @@ function renderPresidentialRunoffPanel(activeCandId = null, activeInputKind = nu
         <strong class="text-slate-800">CB 2. tur katılımı: %${(ts2.turnout ?? 0).toFixed(2)}</strong>
         <span class="text-slate-500">(1. tur: %${(ts2.r1Turnout ?? 0).toFixed(2)} · Meclis: %${(ts2.mvTurnout ?? 0).toFixed(2)})</span>
         · Geçerli oy: ${formatVotesMillions(ts2.valid)}
+        ${ts2.valid < 1 ? '<div class="mt-1 font-bold text-rose-700">⚠️ 2. turda hiç geçerli oy kalmadı: tüm satırlar Hiçbiri.</div>' : ''}
         <div class="text-[10px] text-slate-400 mt-0.5">Her satırda A + B + Hiçbiri = %100. Hiçbiri = sandığa gitmez. Kaydırıcı, oy verecek kısmın iki finalist arasındaki bölüşümünü değiştirir.</div>
       </div>
     `
@@ -2077,6 +2078,7 @@ function renderPresidentialStudio(activeTransferKey = null) {
         · Geçerli oy: ${formatVotesMillions(ts.valid)}
         · Hiçbiri diyen parti seçmeni: ${formatVotesMillions(ts.nonePartyVotes)}
         · Katılmayanlardan oy veren: ${formatVotesMillions(ts.nonVoterJoined)}
+        ${ts.valid < 1 ? '<div class="mt-1 font-bold text-rose-700">⚠️ Hiç geçerli oy kalmadı: tüm satırlar Hiçbiri. Sonuçlar anlamsızdır; en az bir satırda adaylara pay verin.</div>' : ''}
         <div class="text-[10px] text-slate-400 mt-0.5">Hiçbiri = sandığa gitmez. Geçersiz oy oranı meclis simülasyonundakiyle aynı kabul edilir. Aday yüzdeleri geçerli oylar üzerindendir.</div>
       </div>
     `
@@ -3005,6 +3007,12 @@ function renderMilliBakiyeInspector() {
 /*************************************************************************
  * 12. HARİTA YAN SONUÇ PANELİ (İL / SEÇİM BÖLGESİ / İLÇE) & ALT KANIT PANELİ
  *************************************************************************/
+/** CB bölgesinin geçerli oy sayısı (Hiçbiri/katılmayanlar sonrası); yoksa verilen yedek değer. */
+function presValidVotesText(turnout, fallback) {
+  const v = turnout && Number.isFinite(Number(turnout.valid)) ? Number(turnout.valid) : Number(fallback) || 0;
+  return Math.round(v).toLocaleString('tr-TR');
+}
+
 function mvTurnoutInfo(obj) {
   if (!obj || !(obj.electorate > 0) || !Number.isFinite(Number(obj.turnoutNew))) return null;
   return { electorate: obj.electorate, used: (obj.electorate * obj.turnoutNew) / 100, turnout: obj.turnoutNew };
@@ -3138,7 +3146,7 @@ function renderMapSideResultsPanel() {
 
       badgeEl.textContent = prov.plate;
       titleEl.textContent = `${dist.name} İlçesi`;
-      metaEl.textContent = `${prov.name}${regTag ? ` · ${regTag.shortName}` : ''} · ~${dist.votes.toLocaleString('tr-TR')} oy · CB ${roundLbl}`;
+      metaEl.textContent = `${prov.name}${regTag ? ` · ${regTag.shortName}` : ''} · ~${presValidVotesText(dRes.turnout, dist.votes)} geçerli oy · CB ${roundLbl}`;
       statusRowEl.innerHTML = `
         <span class="px-2 py-0.5 rounded-lg bg-violet-100 text-violet-900 border border-violet-200 font-bold">
           1. Aday: ${escapeHtml(c1.name)} (%${top1.val.toFixed(2)})
@@ -3191,7 +3199,7 @@ function renderMapSideResultsPanel() {
 
       badgeEl.textContent = `${rRes.regionNo}.B`;
       titleEl.textContent = rRes.name;
-      metaEl.textContent = `${rRes.districtIds.length} İlçe · ~${rRes.votes.toLocaleString('tr-TR')} oy · CB ${roundLbl}`;
+      metaEl.textContent = `${rRes.districtIds.length} İlçe · ~${presValidVotesText(rRes.turnout, rRes.votes)} geçerli oy · CB ${roundLbl}`;
       statusRowEl.innerHTML = `
         <span class="px-2 py-0.5 rounded-lg bg-violet-100 text-violet-900 border border-violet-200 font-bold">
           1. Aday: ${escapeHtml(c1.name)} (%${top1.val.toFixed(2)})
@@ -3242,7 +3250,7 @@ function renderMapSideResultsPanel() {
 
     badgeEl.textContent = prov.plate;
     titleEl.textContent = `${prov.name} (CB ${roundLbl})`;
-    metaEl.textContent = `${prov.region} · ~${prov.votes.toLocaleString('tr-TR')} geçerli oy`;
+    metaEl.textContent = `${prov.region} · ~${presValidVotesText(pProvRes.turnout, prov.votes)} geçerli oy`;
     statusRowEl.innerHTML = `
       <span class="px-2 py-0.5 rounded-lg bg-violet-100 text-violet-900 border border-violet-200 font-bold">
         1. Aday: ${escapeHtml(c1.name)} (%${top1.val.toFixed(2)})
@@ -3541,7 +3549,7 @@ function renderProvinceDetail() {
     document.getElementById('detailPlateBadge').textContent = selReg ? `${selReg.regionNo}.B` : prov.plate;
     document.getElementById('detailProvinceTitle').textContent = `${selReg ? selReg.name : prov.name} · CB (${roundLbl}) Hesaplama Kanıtı`;
     document.getElementById('detailProvinceMeta').textContent =
-      `${prov.region} · ~${prov.votes.toLocaleString('tr-TR')} geçerli oy · 1. ${c1.name} (%${top1.val.toFixed(2)})`;
+      `${prov.region} · ~${presValidVotesText((selReg ? pRes.regionById?.[selReg.id] : pRes)?.turnout || pRes.turnout, prov.votes)} geçerli oy · 1. ${c1.name} (%${top1.val.toFixed(2)})`;
 
     const gapTxt = c2 ? ` (+${(top1.val - top2.val).toFixed(2)} puan)` : '';
     document.getElementById('detailChangeBadge').innerHTML = `
@@ -4098,7 +4106,7 @@ function renderTableBody() {
               <span class="font-mono text-[10.5px] text-slate-400 mr-1">${prov.plate}</span>
               <span class="font-bold text-slate-900">${prov.name}</span>
             </td>
-            <td class="py-2 px-2 text-right text-slate-500">${prov.votes.toLocaleString('tr-TR')}</td>
+            <td class="py-2 px-2 text-right text-slate-500">${presValidVotesText(pRes.turnout, prov.votes)}</td>
             <td class="py-2 px-2 whitespace-nowrap">
               <span class="inline-flex items-center gap-1 font-bold text-slate-900">
                 <span class="w-2 h-2 rounded-full" style="background:${winC.color}"></span>
@@ -4391,7 +4399,7 @@ function renderDistrictDemoPanel() {
           >
             <td class="py-1.5 px-2.5 whitespace-nowrap font-bold text-slate-900">${escapeHtml(dist.name)}</td>
             ${hasRegions ? `<td class="py-1.5 px-2 whitespace-nowrap"><span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200">${regInfo ? escapeHtml(regInfo.shortName) : '—'}</span></td>` : ''}
-            <td class="py-1.5 px-2 text-right text-slate-500">${dist.votes.toLocaleString('tr-TR')}</td>
+            <td class="py-1.5 px-2 text-right text-slate-500">${presValidVotesText(r.turnout, dist.votes)}</td>
             <td class="py-1.5 px-2 whitespace-nowrap">
               <span class="inline-flex items-center gap-1 font-bold text-slate-900">
                 <span class="w-2 h-2 rounded-full" style="background:${winC.color}"></span>

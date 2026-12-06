@@ -348,6 +348,7 @@ function sanitizePresidentialCandidatesForActiveParties() {
         for (const p of PARTIES) {
           if (state.presTransfers[p.id]) delete state.presTransfers[p.id][c.id];
         }
+        if (state.presNonVoterTransfers) delete state.presNonVoterTransfers[c.id];
         if (state.presMapCandId === c.id) state.presMapCandId = state.presCandidates[0]?.id || null;
         if (state.presDistMapCandId === c.id) state.presDistMapCandId = state.presCandidates[0]?.id || null;
       } else {
@@ -372,15 +373,15 @@ function activateParty(partyId) {
 
   if (!state.presTransfers[partyId]) state.presTransfers[partyId] = {};
   let trSum = 0;
-  for (const c of state.presCandidates) {
-    trSum += Math.max(0, Number(state.presTransfers[partyId][c.id]) || 0);
+  for (const id of getPresTransferColumnIds()) {
+    trSum += Math.max(0, Number(state.presTransfers[partyId][id]) || 0);
   }
   if (trSum <= 1e-9 && state.presCandidates.length > 0) {
     const digerRow = state.presTransfers.diger || {};
     let dSum = 0;
-    for (const c of state.presCandidates) {
-      const v = Number(digerRow[c.id]) || 0;
-      state.presTransfers[partyId][c.id] = v;
+    for (const id of getPresTransferColumnIds()) {
+      const v = Number(digerRow[id]) || 0;
+      state.presTransfers[partyId][id] = v;
       dSum += v;
     }
     if (dSum <= 1e-9) {

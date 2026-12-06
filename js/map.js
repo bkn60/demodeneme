@@ -1664,7 +1664,7 @@ function showDistrictTooltip(event, provId, distId, isNational = false) {
       <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-700/80">
         <div class="min-w-0">
           <div class="font-extrabold text-sm text-white truncate">${escapeHtml(dist.name)}</div>
-          <div class="text-[10px] text-slate-400">${provObj ? `${provObj.plate} ${provObj.name}` : ''}${typeof DISTRICT_TO_ELECTORAL_REGION !== 'undefined' && DISTRICT_TO_ELECTORAL_REGION[dist.id] ? ` · ${DISTRICT_TO_ELECTORAL_REGION[dist.id].shortName}` : ''} · ~${dist.votes.toLocaleString('tr-TR')} oy</div>
+          <div class="text-[10px] text-slate-400">${provObj ? `${provObj.plate} ${provObj.name}` : ''}${typeof DISTRICT_TO_ELECTORAL_REGION !== 'undefined' && DISTRICT_TO_ELECTORAL_REGION[dist.id] ? ` · ${DISTRICT_TO_ELECTORAL_REGION[dist.id].shortName}` : ''} · ~${typeof presValidVotesText === 'function' ? presValidVotesText(pRes.turnout, dist.votes) : dist.votes.toLocaleString('tr-TR')} geçerli oy</div>
         </div>
         <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-violet-500/25 text-violet-200 border border-violet-400/30">${roundTag}</span>
       </div>

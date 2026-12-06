@@ -603,7 +603,7 @@ function runPresidentialSimulation(sim) {
 
   const top1 = nationalRanked[0] || null;
   const top2 = nationalRanked[1] || null;
-  const firstRoundWinner = top1 && top1.pct > 50.0 ? top1 : null;
+  const firstRoundWinner = totalValidVotes > 0.5 && top1 && top1.pct > 50.0 ? top1 : null;
 
   // 5) 973 İlçe: parti kısmı il sonucuna IPF ile dengelenir, katılmayanlar sonra eklenir
   const districtResultsByProv = {};
@@ -878,7 +878,7 @@ function computePresidentialRunoff(presSim) {
         r1Valid: t1.valid,
         nonVoterPool: rowVotes[PRES_NONPART_ID],
         nonVoterJoined: rowPts[PRES_NONPART_ID].a + rowPts[PRES_NONPART_ID].b,
-        noneTotal: Math.max(0, (t1.electorate || 0) - used - Math.max(0, used - valid)),
+        noneTotal: Math.max(0, (t1.electorate || 0) - used),
         vr,
         counts: { [idA]: A, [idB]: B },
       },
