@@ -114,7 +114,7 @@
             <span class="font-semibold">Ülke Geneli &amp; Aday Ataması:</span> Her partinin çıkan ülke geneli oyu, belirlenen yüzdelerle düz biçimde adaylara dağıtılarak adayların ulusal hedefleri bulunur. Her adayın en fazla bir ana (direkt) partisi olabilir veya aday partisiz olabilir; ancak <span class="font-semibold">her partinin mutlaka tek bir adayı</span> bulunur. Direkt adayı olmayan partilere önce <span class="font-semibold">ittifak ortaklarının direkt adayları</span> içinden en çok oy verdiği aday, yoksa tüm adaylar içinde en çok oy verdiği aday <span class="font-semibold">dolaylı aday</span> olarak atanır.
           </p>
           <p class="leading-relaxed">
-            <span class="font-semibold">İl / İlçe Katsayılı Dağıtım &amp; %10 Minimum Taban:</span> Bir bölgede kaynak parti <code class="px-1 bg-white rounded font-mono text-[11px]">p</code>'nin oylarından direkt partili diğer bir aday <code class="px-1 bg-white rounded font-mono text-[11px]">c</code>'ye (ana partisi <code class="px-1 bg-white rounded font-mono text-[11px]">q</code>) gidecek pay, yerel/ulusal güç katsayıları (<code class="px-1 bg-white rounded font-mono text-[11px]">kₚ = Vᵢ,ₚ/Nₚ</code>, <code class="px-1 bg-white rounded font-mono text-[11px]">k_q = Vᵢ,q/N_q</code>) ile <code class="px-1 bg-white rounded font-mono text-[11px]">100 · (k_q · w) / (k_q · w + kₚ · (100−w))</code> formülüyle hesaplanır; partisiz adaylara düz oran <code class="px-1 bg-white rounded font-mono text-[11px]">w</code> gider. Kaynak partinin kendi (direkt veya dolaylı) adayında kalan pay, ulusal oranın <span class="font-semibold">%10'unun</span> (<code class="px-1 bg-white rounded font-mono text-[11px]">w_kendi / 10</code>) altına düşerse bu minimum taban sabitlenip diğer paylar toplamı 100 olacak biçimde dengelenir. Son adımda 81 il sonuçları ulusal hedeflere, 973 ilçe sonuçları ise il CB sonuçlarına <span class="font-semibold">IPF (RAS)</span> ile dengelenir. <span class="font-semibold">2. Tur Paneli:</span> İlk turdaki ilk iki aday için (1. turda %50 geçilse bile olası senaryo olarak) tüm 1. tur aday oyları düz oransal dağılımla iki finaliste aktarılır ve seçimin hangi turda kazanıldığı ayrıca belirtilir.
+            <span class="font-semibold">İl / İlçe Katsayılı Dağıtım &amp; %10 Minimum Taban:</span> Bir bölgede kaynak parti <code class="px-1 bg-white rounded font-mono text-[11px]">p</code>'nin oylarından direkt partili diğer bir aday <code class="px-1 bg-white rounded font-mono text-[11px]">c</code>'ye (ana partisi <code class="px-1 bg-white rounded font-mono text-[11px]">q</code>) gidecek pay, yerel/ulusal güç katsayıları (<code class="px-1 bg-white rounded font-mono text-[11px]">kₚ = Vᵢ,ₚ/Nₚ</code>, <code class="px-1 bg-white rounded font-mono text-[11px]">k_q = Vᵢ,q/N_q</code>) ile <code class="px-1 bg-white rounded font-mono text-[11px]">100 · (k_q · w) / (k_q · w + kₚ · (100−w))</code> formülüyle hesaplanır; partisiz adaylara düz oran <code class="px-1 bg-white rounded font-mono text-[11px]">w</code> gider (Hiçbiri sütunu da partisiz aday gibi düz oranla uygulanır). Kaynak partinin kendi (direkt veya dolaylı) adayında kalan pay, ulusal oranın <span class="font-semibold">%10'unun</span> (<code class="px-1 bg-white rounded font-mono text-[11px]">w_kendi / 10</code>) altına düşerse bu minimum taban sabitlenip diğer paylar toplamı 100 olacak biçimde dengelenir. Son adımda 81 il sonuçları ulusal hedeflere, 973 ilçe sonuçları ise il CB sonuçlarına <span class="font-semibold">IPF (RAS)</span> ile dengelenir. <span class="font-semibold">2. Tur Paneli:</span> İlk turdaki ilk iki aday için (1. turda %50 geçilse bile olası senaryo olarak) her 1. tur adayının seçmeni ve 1. tura katılmayanlar (sandığa gitmeyenler + 1. turda Hiçbiri diyenler) her il ve ilçede oy sayısı üzerinden iki finaliste ya da Hiçbiri'ne dağıtılır; seçimin hangi turda kazanıldığı ayrıca belirtilir. <span class="font-semibold">Hiçbiri &amp; Katılmayanlar:</span> Hiçbiri diyen seçmen sandığa gitmez; Katılmayanlar satırı meclis simülasyonunda oy kullanmayan seçmeni dağıtır. Geçersiz oy oranı meclistekiyle aynı kabul edilir.
           </p>
         </div>
       </div>
@@ -311,7 +311,7 @@
             </span>
           </div>
           <p id="presRunoffSubtitle" class="text-[11px] text-slate-500">
-            İlk turdaki ilk iki adayı kapsar; 1. turdaki aday oyları düz oransal olarak iki finaliste dağıtılır.
+            İlk turdaki ilk iki adayı kapsar; her 1. tur adayının seçmeni ve 1. tura katılmayanlar iki finaliste ya da Hiçbiri'ne (sandığa gitmez) dağıtılır.
           </p>
         </div>
 
@@ -346,10 +346,10 @@
         </div>
       </div>
 
-      <!-- 1. Tur Aday Oylarını 2. Tura Düz Oransal Dağıtma Kontrolleri -->
+      <!-- 1. Tur Aday Oylarını 2. Tura Dağıtma Kontrolleri (A / B / Hiçbiri) -->
       <div id="presRunoffBody" class="hidden space-y-2.5 pt-1 border-t border-slate-100">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="text-xs font-extrabold text-slate-800">1. Tur Aday Oylarının 2. Tura Dağıtımı (Düz Oransal %)</span>
+          <span class="text-xs font-extrabold text-slate-800">1. Tur Oylarının 2. Tura Dağıtımı (A / B / Hiçbiri %)</span>
           <div class="flex flex-wrap items-center gap-1 text-[10.5px]">
             <button type="button" data-runoff-quick="50" class="px-2 py-0.5 rounded-md font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition">
               50 / 50 Eşit
@@ -1237,7 +1237,7 @@
   <script src="js/engine.js?v=11.21"></script>
   <script src="js/turkey-map-data.js?v=11.1"></script>
   <script src="js/map.js?v=11.11"></script>
-  <script src="js/ui.js?v=11.24"></script>
+  <script src="js/ui.js?v=11.25"></script>
   <script src="js/main.js?v=11.28"></script>
 </body>
 </html>
