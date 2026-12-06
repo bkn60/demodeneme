@@ -49,6 +49,14 @@
           <span id="methodologyChevron" class="text-[10px] transition-transform">▼</span>
         </button>
         <button
+          id="simulationViewBtn"
+          type="button"
+          aria-pressed="true"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-700 hover:bg-indigo-800 text-white border border-indigo-700 transition"
+        >
+          ▶ Simülasyon
+        </button>
+        <button
           id="modelSettingsBtn"
           type="button"
           aria-pressed="false"
@@ -1150,9 +1158,6 @@
             Oyların il ve ilçelere nasıl dağıtılacağını belirleyen ayarlar. Değişiklikler, simülasyon ekranındaki <strong>▶ Simüle Et</strong> ile sonuca yansır.
           </p>
         </div>
-        <button type="button" data-model-view-close class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-700 text-white transition">
-          ← Simülasyona Dön
-        </button>
       </div>
 
       <div class="grid gap-4 lg:grid-cols-3 items-start">
@@ -1278,6 +1283,6 @@
   <script src="js/turkey-map-data.js?v=11.1"></script>
   <script src="js/map.js?v=11.11"></script>
   <script src="js/ui.js?v=11.26"></script>
-  <script src="js/main.js?v=11.30"></script>
+  <script src="js/main.js?v=11.31"></script>
 </body>
 </html>
