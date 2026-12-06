@@ -1162,53 +1162,58 @@
 
       <div class="grid gap-4 lg:grid-cols-3 items-start">
         <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs lg:col-span-1">
-            <!-- OY DAĞITIM GEÇİŞ SİSTEMİ: YUMUŞAK ↔ KESKİN GEÇİŞ KARIŞIMI -->
+            <!-- OY DAĞITIM GEÇİŞ SİSTEMİ: PARTİLER ARASI ve GRUPLAR ARASI İÇİN AYRI YUMUŞAK ↔ KESKİN KARIŞIMI -->
             <div class="p-3.5 rounded-xl border border-sky-200 bg-sky-50/45 space-y-2.5">
-              <div class="flex flex-wrap items-center justify-between gap-1.5">
-                <div class="flex items-center gap-1.5">
-                  <span class="w-2 h-2 rounded-full bg-sky-600"></span>
-                  <span class="text-xs font-extrabold text-sky-950">Oy Dağıtım Geçişi (Yumuşak ↔ Keskin)</span>
-                </div>
-                <div class="flex items-center gap-1">
-                  <button type="button" data-swing-preset="0" class="swing-preset-btn px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-white hover:bg-sky-100 text-sky-900 border border-sky-200 transition">
-                    Yumuşak
-                  </button>
-                  <button type="button" data-swing-preset="50" class="swing-preset-btn px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-sky-600 text-white border border-sky-600 transition shadow-xs">
-                    50/50
-                  </button>
-                  <button type="button" data-swing-preset="100" class="swing-preset-btn px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-white hover:bg-sky-100 text-sky-900 border border-sky-200 transition">
-                    Keskin
-                  </button>
-                </div>
+              <div class="flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-sky-600"></span>
+                <span class="text-xs font-extrabold text-sky-950">Oy Dağıtım Geçişi (Yumuşak ↔ Keskin)</span>
               </div>
 
-              <div class="space-y-1.5 text-[11px]">
-                <div class="flex items-center justify-between font-bold tabular-nums">
-                  <span id="swingSoftLabel" class="text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
-                    Yumuşak: %50
-                  </span>
-                  <span id="swingSharpLabel" class="text-sky-900 bg-white border border-sky-200 px-2 py-0.5 rounded-md">
-                    Keskin: %50
-                  </span>
+              <div class="p-2.5 rounded-lg bg-white/70 border border-sky-200 space-y-1.5" data-swing-block="party">
+                <div class="flex flex-wrap items-center justify-between gap-1.5">
+                  <div class="min-w-0">
+                    <div class="text-[11px] font-extrabold text-sky-950">Partiler arası</div>
+                    <div class="text-[9.5px] text-sky-900/70 leading-snug">Grup yokken partiler arasında ve grupların içinde, partiler arasında</div>
+                  </div>
+                  <div class="flex items-center gap-1">
+                    <button type="button" data-swing-target="party" data-swing-preset="0" class="swing-preset-btn px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-white hover:bg-sky-100 text-sky-900 border border-sky-200 transition">Yumuşak</button>
+                    <button type="button" data-swing-target="party" data-swing-preset="50" class="swing-preset-btn px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-sky-600 text-white border border-sky-600 transition shadow-xs">50/50</button>
+                    <button type="button" data-swing-target="party" data-swing-preset="100" class="swing-preset-btn px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-white hover:bg-sky-100 text-sky-900 border border-sky-200 transition">Keskin</button>
+                  </div>
                 </div>
-                <input
-                  id="swingSharpRatioSlider"
-                  type="range"
-                  min="0"
-                  max="100"
-                  step="1"
-                  value="50"
-                  class="w-full h-1.5 bg-sky-200 rounded-lg cursor-pointer"
-                />
-                <div class="flex justify-between text-[9.5px] text-sky-900/70">
-                  <span>%100 Yumuşak (Kayıp-Paylaşım)</span>
-                  <span>50 / 50</span>
-                  <span>%100 Keskin (Katsayılı)</span>
+                <div class="flex items-center justify-between font-bold tabular-nums text-[11px]">
+                  <span id="swingSoftLabel" class="text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">Yumuşak: %50</span>
+                  <span id="swingSharpLabel" class="text-sky-900 bg-white border border-sky-200 px-2 py-0.5 rounded-md">Keskin: %50</span>
                 </div>
+                <input id="swingSharpRatioSlider" data-swing-target="party" type="range" min="0" max="100" step="1" value="50" class="w-full h-1.5 bg-sky-200 rounded-lg cursor-pointer" />
+              </div>
+
+              <div class="p-2.5 rounded-lg bg-white/70 border border-sky-200 space-y-1.5" data-swing-block="group">
+                <div class="flex flex-wrap items-center justify-between gap-1.5">
+                  <div class="min-w-0">
+                    <div class="text-[11px] font-extrabold text-sky-950">Gruplar arası</div>
+                    <div class="text-[9.5px] text-sky-900/70 leading-snug">Oy dağıtım grupları ve grupsuz partiler arasında (1. aşama); yalnızca grup varken kullanılır</div>
+                  </div>
+                  <div class="flex items-center gap-1">
+                    <button type="button" data-swing-target="group" data-swing-preset="0" class="swing-preset-btn px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-white hover:bg-sky-100 text-sky-900 border border-sky-200 transition">Yumuşak</button>
+                    <button type="button" data-swing-target="group" data-swing-preset="50" class="swing-preset-btn px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-sky-600 text-white border border-sky-600 transition shadow-xs">50/50</button>
+                    <button type="button" data-swing-target="group" data-swing-preset="100" class="swing-preset-btn px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-white hover:bg-sky-100 text-sky-900 border border-sky-200 transition">Keskin</button>
+                  </div>
+                </div>
+                <div class="flex items-center justify-between font-bold tabular-nums text-[11px]">
+                  <span id="swingSoftGroupLabel" class="text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">Yumuşak: %50</span>
+                  <span id="swingSharpGroupLabel" class="text-sky-900 bg-white border border-sky-200 px-2 py-0.5 rounded-md">Keskin: %50</span>
+                </div>
+                <input id="swingSharpRatioGroupsSlider" data-swing-target="group" type="range" min="0" max="100" step="1" value="50" class="w-full h-1.5 bg-sky-200 rounded-lg cursor-pointer" />
+              </div>
+
+              <div class="flex justify-between text-[9.5px] text-sky-900/70">
+                <span>%100 Yumuşak (Kayıp-Paylaşım)</span>
+                <span>%100 Keskin (Katsayılı)</span>
               </div>
 
               <p class="text-[10px] text-sky-950/80 leading-snug">
-                İllerde, ilçelerde ve oy gruplarında <strong>Yumuşak</strong> ve <strong>Keskin (hedef/baz katsayılı + IPF)</strong> sonuçları bu oranda birleştirilir; belirsizlik bu karışım üzerinden uygulanır.
+                İllerde ve ilçelerde <strong>Yumuşak</strong> ve <strong>Keskin (hedef/baz katsayılı + IPF)</strong> sonuçları bu oranlarda birleştirilir; belirsizlik bu karışım üzerinden uygulanır.
               </p>
             </div>
 
@@ -1277,12 +1282,12 @@
   <script src="js/presidential.js?v=11.11"></script>
   <script src="js/turkey-districts-data.js?v=11.16"></script>
   <script src="js/calc-bases-data.js?v=11.21"></script>
-  <script src="js/state.js?v=11.25"></script>
+  <script src="js/state.js?v=11.26"></script>
   <script src="js/math.js?v=11.9"></script>
-  <script src="js/engine.js?v=11.25"></script>
+  <script src="js/engine.js?v=11.26"></script>
   <script src="js/turkey-map-data.js?v=11.1"></script>
   <script src="js/map.js?v=11.11"></script>
-  <script src="js/ui.js?v=11.29"></script>
-  <script src="js/main.js?v=11.32"></script>
+  <script src="js/ui.js?v=11.30"></script>
+  <script src="js/main.js?v=11.33"></script>
 </body>
 </html>

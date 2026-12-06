@@ -59,6 +59,10 @@ Bu deneme sürümü, önceki tüm özellikleri (2023 Bazlı Kayıp-Paylaşım Sw
    - **Blok Şablonu** baz ve yeni üyelikleri aynı yazar; **Bazı kopyala** bir grubun yeni üyelerini baz üyeleriyle eşitler. Baz üyeliği tanımlı olmayan eski gruplar baz = yeni kabul edilir ve öncekiyle birebir aynı sonucu verir.
    - İl dökümündeki grup kanıtında, baz üyeliği yeniden farklı olan gruplar için baz üyeler ayrıca listelenir.
 
+11. **Oy Dağıtım Geçişi: partiler arası ve gruplar arası ayrı ayar:**
+   - Model Ayarları ekranındaki Yumuşak ↔ Keskin geçiş iki ayrı kaydırıcıya ayrıldı: **Partiler arası** (grup yokken partiler arasında ve grupların içinde partiler arasında) ve **Gruplar arası** (oy dağıtım grupları ile grupsuz partiler arasındaki 1. aşama; yalnızca grup varken etkilidir). İkisinin de hızlı Yumuşak / 50-50 / Keskin düğmeleri vardır.
+   - İlçe hesabı da aynı iki ayarı kullanır. Varsayılan ikisi de 50/50'dir ve bu durumda sonuçlar önceki tek ayarla birebir aynıdır. İl dökümündeki "Oy Geçişi & Hesap Yöntemi Özeti" rozeti gruplar varken iki oranı birlikte gösterir.
+
 ## Çalıştırma
 
 Klasör yapısını koruyarak (`index.html`, `css/style.css`, `js/*.js`) doğrudan tarayıcıda açabilir veya GitHub Pages'te ayrı bir dal/repo olarak yayınlayabilirsiniz.
