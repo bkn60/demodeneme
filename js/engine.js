@@ -1731,153 +1731,91 @@ function computeBlendedRegionalSwing(
 }
 
 /**
- * 2. Aşama (Grup İçi) Yumuşak + Keskin Geçiş Karışımı Üreticisi:
- * - Her bölgede grup toplamı G_ig sabit kalacak şekilde (rowTotalsByRegion) hem Yumuşak hem Keskin
- *   grup içi dağıtımı hesaplanır, her biri üst birim parti hedefine (upperPartyTarget) IPF ile dengelenir
- *   ve slider oranına göre birleştirilir.
+ * 2. Aşama (Grup İçi) — "Partiler arası hesapla, sonra grup oyuna uydur":
+ * - Partiler, gruplardan bağımsız olarak tüm partiler arasında (Partiler arası geçiş ayarıyla)
+ *   hesaplanmış bölge matrisinden (partyBlend) gelir.
+ * - Her bölgede grubun üyelerinin oyları, grubun o bölgedeki oyuna (rowTotalsByRegion) uyacak
+ *   şekilde oranlanır; ardından üst birim parti hedeflerine (upperPartyTarget) IPF ile dengelenir
+ *   (satır toplamları = grup oyu sabit kalır).
+ * - Dönüş: { mashupSub, softSub, sharpSub, internalDropByRegion, subIpfIterations, subIpfMaxErrPct }.
  */
-function computeBlendedGroupSubMatrix(
+function computeFittedGroupSubMatrix(
   regionsList,
   members,
-  inBaseUpper,
-  inTargetUpper,
+  partyBlend,
   upperPartyTarget,
-  gBaseVal,
   gTargetVal,
   rowTotalsByRegion,
   getRegionMemberBase,
   getRegionGroupBase,
-  sharpRatioPct,
   ipfMaxIter = 45,
   ipfTol = 0.002
 ) {
-  const sharpPct = Math.max(0, Math.min(100, Number(sharpRatioPct) || 0));
-  const alpha = sharpPct / 100;
-  const softWeight = 1 - alpha;
-  const sharpWeight = alpha;
-
   const internalDropByRegion = {};
-  let softSub = null;
-  let sharpSub = null;
   let subIpfIterations = 0;
   let subIpfMaxErrPct = 0;
+  const zeroRow = () => Object.fromEntries(members.map((pid) => [pid, 0]));
 
   if (gTargetVal <= 1e-9) {
     const zeroMat = {};
     for (const rg of regionsList) {
-      zeroMat[rg.id] = Object.fromEntries(members.map((pid) => [pid, 0]));
+      zeroMat[rg.id] = zeroRow();
       internalDropByRegion[rg.id] = 0;
     }
     return {
       mashupSub: zeroMat,
-      softSub: softWeight > 1e-9 ? zeroMat : null,
-      sharpSub: sharpWeight > 1e-9 ? zeroMat : null,
+      softSub: partyBlend.softMatrix ? zeroMat : null,
+      sharpSub: partyBlend.sharpMatrix ? zeroMat : null,
       internalDropByRegion,
       subIpfIterations: 0,
       subIpfMaxErrPct: 0,
     };
   }
 
-  if (softWeight > 1e-9) {
-    softSub = {};
+  const fit = (partyMat) => {
+    if (!partyMat) return null;
+    const sub = {};
     for (const rg of regionsList) {
-      const G_rg = rowTotalsByRegion[rg.id] || 0;
-      const b_rg = getRegionGroupBase(rg) || 0;
-      if (G_rg <= 1e-9) {
-        softSub[rg.id] = Object.fromEntries(members.map((pid) => [pid, 0]));
-        internalDropByRegion[rg.id] = 0;
-        continue;
-      }
-      const inRegionBase = {};
+      const G = rowTotalsByRegion[rg.id] || 0;
+      const row = partyMat[rg.id] || {};
+      let sum = 0;
+      for (const pid of members) sum += Math.max(0, row[pid] || 0);
+      sub[rg.id] = {};
       for (const pid of members) {
-        inRegionBase[pid] = b_rg > 1e-9 ? ((getRegionMemberBase(rg, pid) || 0) / b_rg) * 100 : inBaseUpper[pid];
-      }
-      let inSoftPct;
-      let internalDropPct = 0;
-      if (gBaseVal <= 1e-9) {
-        inSoftPct = { ...inTargetUpper };
-      } else {
-        const sw = applyLossRedistributionSwing(members, inBaseUpper, inTargetUpper, inRegionBase);
-        inSoftPct = sw.proj;
-        internalDropPct = sw.provDropPool;
-      }
-      internalDropByRegion[rg.id] = G_rg * (internalDropPct / 100);
-      softSub[rg.id] = {};
-      for (const pid of members) {
-        softSub[rg.id][pid] = G_rg * ((inSoftPct[pid] || 0) / 100);
+        if (G <= 1e-12) sub[rg.id][pid] = 0;
+        else if (sum > 1e-12) sub[rg.id][pid] = G * (Math.max(0, row[pid] || 0) / sum);
+        else {
+          // Parti matrisi bu bölgede grubun üyelerine hiç oy vermediyse: hedef payları
+          const tSum = members.reduce((a, m) => a + (upperPartyTarget[m] || 0), 0);
+          sub[rg.id][pid] = tSum > 1e-12 ? G * ((upperPartyTarget[pid] || 0) / tSum) : G / members.length;
+        }
       }
     }
-    const softIpf = applyIPFMatrixForRegions(
-      softSub,
-      regionsList,
-      members,
-      upperPartyTarget,
-      rowTotalsByRegion,
-      ipfMaxIter,
-      ipfTol
-    );
-    softSub = softIpf.result;
-    subIpfIterations = Math.max(subIpfIterations, softIpf.iterations);
-    subIpfMaxErrPct = Math.max(subIpfMaxErrPct, softIpf.maxErrPct);
-  } else {
-    for (const rg of regionsList) internalDropByRegion[rg.id] = 0;
-  }
-
-  if (sharpWeight > 1e-9) {
-    sharpSub = {};
-    for (const rg of regionsList) {
-      const G_rg = rowTotalsByRegion[rg.id] || 0;
-      const b_rg = getRegionGroupBase(rg) || 0;
-      if (G_rg <= 1e-9) {
-        sharpSub[rg.id] = Object.fromEntries(members.map((pid) => [pid, 0]));
-        continue;
-      }
-      const inRegionBase = {};
-      for (const pid of members) {
-        inRegionBase[pid] = b_rg > 1e-9 ? ((getRegionMemberBase(rg, pid) || 0) / b_rg) * 100 : inBaseUpper[pid];
-      }
-      const inSharpPct =
-        gBaseVal <= 1e-9
-          ? { ...inTargetUpper }
-          : applyProportionalSharpSwing(members, inBaseUpper, inTargetUpper, inRegionBase).proj;
-      sharpSub[rg.id] = {};
-      for (const pid of members) {
-        sharpSub[rg.id][pid] = G_rg * ((inSharpPct[pid] || 0) / 100);
-      }
-    }
-    const sharpIpf = applyIPFMatrixForRegions(
-      sharpSub,
-      regionsList,
-      members,
-      upperPartyTarget,
-      rowTotalsByRegion,
-      ipfMaxIter,
-      ipfTol
-    );
-    sharpSub = sharpIpf.result;
-    subIpfIterations = Math.max(subIpfIterations, sharpIpf.iterations);
-    subIpfMaxErrPct = Math.max(subIpfMaxErrPct, sharpIpf.maxErrPct);
-  }
-
-  const mashupSub = {};
-  for (const rg of regionsList) {
-    const row = {};
-    for (const pid of members) {
-      const sVal = softSub ? (softSub[rg.id][pid] || 0) : 0;
-      const hVal = sharpSub ? (sharpSub[rg.id][pid] || 0) : 0;
-      row[pid] = softWeight * sVal + sharpWeight * hVal;
-    }
-    mashupSub[rg.id] = row;
-  }
-
-  return {
-    mashupSub,
-    softSub,
-    sharpSub,
-    internalDropByRegion,
-    subIpfIterations,
-    subIpfMaxErrPct,
+    const ipf = applyIPFMatrixForRegions(sub, regionsList, members, upperPartyTarget, rowTotalsByRegion, ipfMaxIter, ipfTol);
+    subIpfIterations = Math.max(subIpfIterations, ipf.iterations);
+    subIpfMaxErrPct = Math.max(subIpfMaxErrPct, ipf.maxErrPct);
+    return ipf.result;
   };
+
+  const mashupSub = fit(partyBlend.mashupMatrix);
+  const softSub = fit(partyBlend.softMatrix);
+  const sharpSub = fit(partyBlend.sharpMatrix);
+
+  // Grup içi düşüş: üyelerin bölgedeki grup içi baz paylarına göre kaybettikleri oy toplamı
+  for (const rg of regionsList) {
+    const G = rowTotalsByRegion[rg.id] || 0;
+    const b = getRegionGroupBase(rg) || 0;
+    let drop = 0;
+    if (G > 1e-12 && b > 1e-12) {
+      for (const pid of members) {
+        const expected = G * ((getRegionMemberBase(rg, pid) || 0) / b);
+        drop += Math.max(0, expected - (mashupSub[rg.id][pid] || 0));
+      }
+    }
+    internalDropByRegion[rg.id] = drop;
+  }
+
+  return { mashupSub, softSub, sharpSub, internalDropByRegion, subIpfIterations, subIpfMaxErrPct };
 }
 
 /**
@@ -1885,8 +1823,8 @@ function computeBlendedGroupSubMatrix(
  * - Her grubun iki üye listesi vardır: baseMembers (önceki seçim) ve members (bu seçim).
  * - 1. aşamada (gruplar arası) grubun bazı = baz üyelerinin baz oyları (baseWeights ağırlıklı),
  *   hedefi = yeni üyelerin simülasyon hedefleri toplamı.
- * - 2. aşamada (grup içi) grubun bölge oyu yeni üyelere, her partinin kendi baz desenine göre
- *   paylaştırılır (memberBase = yeni üyelerin kendi baz toplamı).
+ * - 2. aşamada partiler tüm partiler arasında hesaplanır; her bölgede grubun yeni üyelerinin oyları
+ *   grubun bölge oyuna oranlanıp parti hedeflerine IPF ile dengelenir (computeFittedGroupSubMatrix).
  * - Bazda bir grupta olup yenide grupsuz kalan partinin baz oyunun yarısı eski grubunda,
  *   yarısı kendi tekil grubunda sayılır; hedefinin tamamı tekil grubundadır.
  * - Yenide bir grupta olup bazda grupsuz olan partinin baz oyu, hedefi 0 olan tekil bir
@@ -2623,7 +2561,20 @@ function computeDistrictSimulation(provId, provSimVotes, voteGroupCtx, districtU
       }
       groupSimByDist = groupMatrix;
 
-      // AŞAMA 2: Grup içi Yumuşak + Keskin Mashup -> Belirsizlik -> IPF
+      // Partiler arası hesap (il sonucu hedef; gruba atanmış pasif partiler ayrı anahtar olarak)
+      const partyKeysDist = [...allPartyIds, ...pseudoIds];
+      const partyBlendDist = computeBlendedRegionalSwing(
+        districts,
+        partyKeysDist,
+        provGroupBase,
+        provSimG,
+        (dist) => distGroupBaseById[dist.id],
+        swingSharpRatio,
+        35,
+        0.002
+      );
+
+      // AŞAMA 2: Grubun partileri, partiler arası sonuçtan grubun ilçe oyuna uydurulur -> Belirsizlik -> IPF
       for (const dist of districts) {
         rawDistrictMatrix[dist.id] = {};
       }
@@ -2637,32 +2588,21 @@ function computeDistrictSimulation(provId, provSimVotes, voteGroupCtx, districtU
           }
         } else {
           const rowTotalsByDist = {};
-          const gProvBaseVal = groupProvMemberBase[g.id] || 0;
           const gProvTargetVal = groupProvTarget[g.id] || 0;
-
-          const inBaseProv = {};
-          const inTargetProv = {};
-          for (const pid of g.members) {
-            inBaseProv[pid] = gProvBaseVal > 1e-9 ? ((provGroupBase[pid] || 0) / gProvBaseVal) * 100 : (100 / g.members.length);
-            inTargetProv[pid] = gProvTargetVal > 1e-9 ? ((provSimG[pid] || 0) / gProvTargetVal) * 100 : 0;
-          }
 
           for (const dist of districts) {
             rowTotalsByDist[dist.id] = groupMatrix[dist.id][g.id] || 0;
           }
 
-          const subBlended = computeBlendedGroupSubMatrix(
+          const subBlended = computeFittedGroupSubMatrix(
             districts,
             g.members,
-            inBaseProv,
-            inTargetProv,
+            partyBlendDist,
             provSimG,
-            gProvBaseVal,
             gProvTargetVal,
             rowTotalsByDist,
             (dist, pid) => distGroupBaseById[dist.id][pid] || 0,
             (dist) => groupMemberBaseByDist[dist.id][g.id] || 0,
-            swingSharpRatio,
             35,
             0.002
           );
@@ -3006,7 +2946,20 @@ function runSimulationCore() {
 
     groupSimByProv = groupMatrix;
 
-    // AŞAMA 2: Her çok üyeli grubun kendi içinde Yumuşak + Keskin Mashup -> İl Belirsizliği -> IPF
+    // Partiler arası hesap (gruplardan bağımsız, gruba atanmış pasif partiler ayrı anahtar olarak)
+    const partyKeysProv = [...allPartyIds, ...(voteGroupCtx.pseudoIds || [])];
+    const partyBlendProv = computeBlendedRegionalSwing(
+      PROVINCES,
+      partyKeysProv,
+      voteGroupCtx.groupNationalBase,
+      voteGroupCtx.targetNational,
+      (prov) => provGroupBaseById[prov.id],
+      swingSharpPct,
+      45,
+      0.002
+    );
+
+    // AŞAMA 2: Her çok üyeli grubun partileri, partiler arası sonuçtan grubun il oyuna uydurulur -> İl Belirsizliği -> IPF
     provSoftMatrix = swingSoftPct > 0 || swingSoftGroupPct > 0 ? {} : null;
     provSharpMatrix = swingSharpPct > 0 || swingSharpGroupPct > 0 ? {} : null;
     provMashupMatrix = {};
@@ -3029,28 +2982,19 @@ function runSimulationCore() {
         }
       } else {
         const rowTotalsByProv = {};
-        const inBaseNat = {};
-        const inTargetNat = {};
-        for (const pid of g.members) {
-          inBaseNat[pid] = g.memberBase > 1e-9 ? ((voteGroupCtx.groupNationalBase[pid] || 0) / g.memberBase) * 100 : (100 / g.members.length);
-          inTargetNat[pid] = g.target > 1e-9 ? ((voteGroupCtx.targetNational[pid] || 0) / g.target) * 100 : 0;
-        }
         for (const prov of PROVINCES) {
           rowTotalsByProv[prov.id] = groupMatrix[prov.id][g.id] || 0;
         }
 
-        const subBlended = computeBlendedGroupSubMatrix(
+        const subBlended = computeFittedGroupSubMatrix(
           PROVINCES,
           g.members,
-          inBaseNat,
-          inTargetNat,
+          partyBlendProv,
           voteGroupCtx.targetNational,
-          g.memberBase,
           g.target,
           rowTotalsByProv,
           (prov, pid) => provGroupBaseById[prov.id][pid] || 0,
           (prov) => groupMemberBaseByProv[prov.id][g.id] || 0,
-          swingSharpPct,
           45,
           0.002
         );
