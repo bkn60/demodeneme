@@ -111,7 +111,7 @@
           <div class="font-bold text-teal-950">5. Oy Dağıtım Grupları (2 Aşamalı Kayıp-Paylaşım Dağıtımı)</div>
           <p class="leading-relaxed">
             Oy Dağıtım Grupları, ittifaklardan farklı olarak <span class="font-semibold">seçim sistemini (baraj veya vekil havuzunu) değil</span>, ulusal hedeflerin 81 ile nasıl dağıtılacağını belirler. (1) Önce gruplar ve grupsuz tekil partiler arasında aynı <span class="font-semibold">Kayıp-Paylaşım Swing</span> prosedürü uygulanır: düşen gruplar <code class="px-1 bg-white rounded font-mono text-[11px]">hedef / baz</code> oranında küçülür, ilde bıraktıkları toplam oy artan gruplara ulusal artış paylarıyla eklenir (<code class="px-1 bg-white rounded font-mono text-[11px]">Gᵢ,g</code>). (2) Ardından her çok üyeli grubun kendi içinde de aynı Kayıp-Paylaşım prosedürü grup içi paylar üzerinden uygulanır: grup içinde payı düşen partilerin bıraktığı oylar öncelikle aynı grupta yükselen partilere aktarılır.
-                      <span class="block mt-1.5"><span class="font-semibold">Baz / Yeni üyelik:</span> Bir parti önceki seçimde bir taban grubunda, bu seçimde başka bir grupta olabilir. 1. aşamada grubun <span class="font-semibold">bazı</span> Baz üyelerinin önceki seçim oylarından, <span class="font-semibold">hedefi</span> Yeni üyelerinin simülasyon oylarından hesaplanır; 2. aşamada grubun bölge oyu Yeni üyelere her partinin kendi baz desenine göre paylaştırılır. Bazda bir grupta olup yenide grupsuz kalan partinin baz oyunun yarısı eski grubunda, yarısı kendi tekil grubunda sayılır; bazda grupsuz olup yenide bir gruba giren partinin baz oyu ise gruplar arası hesapta kendi başına (hedefi 0) sayılır ve oyları yeni grubunun hedefine katılır. Bir grubun Baz üyeliğine eklenen pasif partinin baz oyu Diğer'den ayrılarak o grubun bazına sayılır; gruba eklenmemiş pasif partiler Diğer'de kalır. Ayarlar başlıktaki <span class="font-semibold">Model Ayarları</span> ekranındadır.</span>
+                      <span class="block mt-1.5"><span class="font-semibold">Baz / Yeni üyelik:</span> Bir parti önceki seçimde bir taban grubunda, bu seçimde başka bir grupta olabilir. 1. aşamada grubun <span class="font-semibold">bazı</span> Baz üyelerinin önceki seçim oylarından, <span class="font-semibold">hedefi</span> Yeni üyelerinin simülasyon oylarından hesaplanır; 2. aşamada grubun bölge oyu Yeni üyelere her partinin kendi baz desenine göre paylaştırılır. Bazda bir grupta olup yenide grupsuz kalan partinin baz oyunun yarısı eski grubunda, yarısı kendi tekil grubunda sayılır; bazda grupsuz olup yenide bir gruba giren partinin baz oyu ise gruplar arası hesapta kendi başına (hedefi 0) sayılır ve oyları yeni grubunun hedefine katılır. Bir gruba eklenen pasif partinin baz oyu Diğer'den ayrılarak grubunun bazına, hedef payı (Diğer'in hedefinden, 2023 baz payı oranında) grubunun hedefine sayılır; grup içinde kendi eski coğrafyasıyla dağıtılır ve sonuçta Diğer olarak görünür. Gruba eklenmemiş pasif partiler Diğer'de kalır. Ayarlar başlıktaki <span class="font-semibold">Model Ayarları</span> ekranındadır.</span>
           </p>
         </div>
 
@@ -1279,10 +1279,10 @@
   <script src="js/calc-bases-data.js?v=11.21"></script>
   <script src="js/state.js?v=11.25"></script>
   <script src="js/math.js?v=11.9"></script>
-  <script src="js/engine.js?v=11.23"></script>
+  <script src="js/engine.js?v=11.24"></script>
   <script src="js/turkey-map-data.js?v=11.1"></script>
   <script src="js/map.js?v=11.11"></script>
-  <script src="js/ui.js?v=11.27"></script>
+  <script src="js/ui.js?v=11.28"></script>
   <script src="js/main.js?v=11.31"></script>
 </body>
 </html>
