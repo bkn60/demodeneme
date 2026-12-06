@@ -32,6 +32,11 @@ Bu deneme sürümü, önceki tüm özellikleri (2023 Bazlı Kayıp-Paylaşım Sw
    - **İlçe hesap bazları:** 2023 ilçe bazından başlanır; 2023'te o ilçede verisi olmayan (0,01 yer tutucu) partiler için kaynak partiye göre değer üretilir: `(il partisi ÷ il kaynak partisi) × ilçedeki 2023 kaynak parti bazı`. İstanbul, Ankara, İzmir ve Bursa'da oran ilçenin seçim bölgesinin verisinden alınır (bu bölge verileri yalnızca üretimde kullanılır). 0,01'in altında kalan üretilen değerler 0,01'e sabitlenir, ilçe toplamı 100'e dengelenir. İl ve ilçe hesap bazları birebir uyuşmayabilir; simülasyon (IPF) bunları dengeler.
    - Parti kimlikleri: veri tablolarındaki "yep" uygulamada YEP'tir (kimlik `chp`), "chp" ise ayrı CHP partisidir (kimlik `chp_yeni`).
 
+7. **Simüle Et:**
+   - Sonuçlar yalnızca **▶ Simüle Et** düğmesiyle hesaplanır (üstteki durum şeridinde ve sağ altta). Sayfa ilk açıldığında sonuç gösterilmez.
+   - Sonucu değiştiren her ayar (parti oyları, parti ekleme/çıkarma, hazır senaryolar, baraj, seçim sistemi, ittifaklar, oy grupları, katılım, geçiş oranı, belirsizlik ve cumhurbaşkanlığı aday/dağıtım ayarları) yalnızca girişleri günceller; önceki sonuçlar soluk görünür ve "güncel değil" uyarısı çıkar. Haritada il seçmek, harita görünümü ve tablo araması gibi görünüm işlemleri son sonuç üzerinden hemen çalışır.
+   - Belirsizlik açıksa her basışta yeni bir örneklem çekilir.
+
 ## Çalıştırma
 
 Klasör yapısını koruyarak (`index.html`, `css/style.css`, `js/*.js`) doğrudan tarayıcıda açabilir veya GitHub Pages'te ayrı bir dal/repo olarak yayınlayabilirsiniz.
