@@ -49,8 +49,8 @@ Bu deneme sürümü, önceki tüm özellikleri (2023 Bazlı Kayıp-Paylaşım Sw
    - Renk ölçeği haritadaki en düşük ve en yüksek değere göre gerilir (81 il ya da 973 ilçe). Bir ile yakınlaşıldığında o ilin ilçeleri kendi ölçeğiyle boyanır. Lejantta en yüksek / en düşük bölge ve Türkiye geneli yazılır; ipuçlarının başında katılım gösterilir.
    - Meclis görünümündeki oy sayıları (yan panel, il detayı, ilçe tablosu, ipuçları) simülasyondaki geçerli oyu gösterir; katılım ayarları değişince bu sayılar da değişir.
 
-10. **Oy Dağıtım Grupları: Baz / Yeni üyelik ve Model Ayarları sekmesi:**
-   - Sol sütun iki sekmeye ayrıldı: **Senaryo & Oylar** (parti oyları, katılım, belirsizlik, ittifaklar) ve **Model Ayarları** (Oy Dağıtım Geçişi Yumuşak ↔ Keskin, Oy Dağıtım Grupları). İki sekmede de **▶ Simüle Et** düğmesi vardır.
+10. **Oy Dağıtım Grupları: Baz / Yeni üyelik ve Model Ayarları ekranı:**
+   - Başlıktaki **⚙ Model Ayarları** düğmesi, tüm ekranı kaplayan ayrı bir görünüm açar: Oy Dağıtım Geçişi (Yumuşak ↔ Keskin) ve Oy Dağıtım Grupları (grup kartları geniş ekranda yan yana dizilir). Bu ekranda sonuçlar, harita ve sol panel gizlenir; Simüle Et düğmesi yoktur. **← Simülasyona Dön** ile geri dönülür, değişiklikler simülasyon ekranındaki **▶ Simüle Et** ile sonuca yansır.
    - Her grubun iki üyeliği vardır: **Baz · önceki seçim** ve **Yeni · bu seçim**. Bir parti önceki seçimde bir taban grubunda, bu seçimde başka bir grupta olabilir; her parti her tarafta en fazla bir gruptadır.
    - 1. aşamada (gruplar arası) grubun bazı Baz üyelerinin önceki seçim oylarından, hedefi Yeni üyelerinin simülasyon oylarından hesaplanır. 2. aşamada grubun bölge oyu Yeni üyelere, her partinin kendi baz desenine göre paylaştırılır.
    - Bazda bir grupta olup yenide grupsuz kalan partinin (örn. bir gruptan ayrılan parti) baz oyunun yarısı eski grubunda, yarısı kendi tekil grubunda sayılır (kartta **½** işareti); hedefinin tamamı tekil grubundadır.
