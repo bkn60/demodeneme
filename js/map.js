@@ -663,7 +663,7 @@ function buildNationalDistrictsLayerIfNeeded() {
   mapRuntime.nationalDistrictsBuilt = true;
 }
 
-function updateMapVisuals() {
+function updateMapVisualsBase() {
   if (!mapRuntime.initialized || !state.sim) return;
   const sim = state.sim;
   const isDistrictLevel = state.mapLevel === 'district';
@@ -1327,6 +1327,183 @@ function updateMapVisuals() {
 /*************************************************************************
  * 8. HARİTA TOOLTIP GÖSTERİMİ (İL VE İLÇE)
  *************************************************************************/
+/*************************************************************************
+ * KATILIM HARİTASI (Meclis / CB 1. tur / CB 2. tur)
+ * Normal çizimin ardından il / ilçe yollarını katılım oranına göre boyar.
+ * Ölçek, haritada görünen bölgelerin en düşük–en yüksek değerine gerilir.
+ *************************************************************************/
+const TURNOUT_MAP_COLOR = '#0f766e';
+
+function isTurnoutMapActive() {
+  if (!state.sim) return false;
+  if (state.electionView === 'presidential' && getActivePresData()) return state.presMapMode === 'turnout';
+  return state.electionView !== 'presidential' && state.mapMode === 'turnout';
+}
+
+/** Açık görünümün il / ilçe katılım okuyucuları. */
+function getTurnoutMapAccessors() {
+  const sim = state.sim;
+  const isPres = state.electionView === 'presidential' && getActivePresData();
+  if (isPres) {
+    const presSim = getActivePresData();
+    return {
+      label: presSim.isRunoff ? 'CB 2. Tur' : 'CB 1. Tur',
+      national: presSim.turnoutSummary?.turnout ?? null,
+      prov: (pid) => presSim.provinceResults?.[pid]?.turnout?.turnout ?? null,
+      dist: (pid, did) => presSim.districtDemos?.[pid]?.districtResults?.[did]?.turnout?.turnout ?? null,
+    };
+  }
+  return {
+    label: 'Meclis',
+    national: sim.turnoutSummary?.turnoutNew ?? null,
+    prov: (pid) => sim.provinceResults?.[pid]?.turnoutNew ?? null,
+    dist: (pid, did) => sim.districtDemos?.[pid]?.districtResults?.[did]?.turnoutNew ?? null,
+  };
+}
+
+function collectTurnoutStats(items) {
+  let min = Infinity;
+  let max = -Infinity;
+  let minLabel = '';
+  let maxLabel = '';
+  for (const it of items) {
+    const v = Number(it.val);
+    if (it.val === null || !Number.isFinite(v)) continue;
+    if (v < min) { min = v; minLabel = it.label; }
+    if (v > max) { max = v; maxLabel = it.label; }
+  }
+  if (!Number.isFinite(min)) return null;
+  return { min, max, minLabel, maxLabel };
+}
+
+/** Değerleri ölçeğe sığdıran tek renk tonlu skala (eşit değerlerde orta ton). */
+function buildTurnoutScale(stats) {
+  const base = buildPartyColorScale(TURNOUT_MAP_COLOR, stats.min, stats.max);
+  const span = stats.max - stats.min;
+  const colorFor = (v) => {
+    if (v === null || !Number.isFinite(Number(v))) return '#e2e8f0';
+    if (span < 0.05) return d3.interpolateRgb('#f8fafc', TURNOUT_MAP_COLOR)(0.6);
+    return base.colorFor(v);
+  };
+  return { colorFor, gradientCss: base.gradientCss };
+}
+
+function applyTurnoutMapOverlay() {
+  const legendEl = document.getElementById('mapTurnoutLegendBar');
+  if (!mapRuntime.initialized || !isTurnoutMapActive()) {
+    if (legendEl) legendEl.classList.add('hidden');
+    return;
+  }
+  const acc = getTurnoutMapAccessors();
+  const isDistrictLevel = state.mapLevel === 'district';
+  const zoomedPid = !isDistrictLevel && state.zoomedProvinceId ? Number(state.zoomedProvinceId) : null;
+  const distCfgs = getProvinceDistrictsDataMap() || {};
+
+  // Ana ölçek: 973 ilçe ya da 81 il
+  const mainItems = [];
+  if (isDistrictLevel) {
+    for (const pr of PROVINCES) {
+      for (const d of distCfgs[pr.id]?.districts || []) {
+        mainItems.push({ val: acc.dist(pr.id, d.id), label: `${d.name} (${pr.name})` });
+      }
+    }
+  } else {
+    for (const pr of PROVINCES) mainItems.push({ val: acc.prov(pr.id), label: pr.name });
+  }
+  const mainStats = collectTurnoutStats(mainItems);
+  if (!mainStats) {
+    if (legendEl) legendEl.classList.add('hidden');
+    return;
+  }
+  const mainScale = buildTurnoutScale(mainStats);
+
+  // Yakınlaşılmış ilin ilçeleri kendi ölçeğiyle boyanır
+  let zoomStats = null;
+  let zoomScale = null;
+  if (zoomedPid) {
+    zoomStats = collectTurnoutStats(
+      (distCfgs[zoomedPid]?.districts || []).map((d) => ({ val: acc.dist(zoomedPid, d.id), label: d.name }))
+    );
+    zoomScale = zoomStats ? buildTurnoutScale(zoomStats) : null;
+  }
+
+  mapRuntime.dotsG.style('display', 'none');
+
+  if (isDistrictLevel) {
+    mapRuntime.nationalDistrictsG
+      .selectAll('path.national-district-path')
+      .attr('fill', function () {
+        return mainScale.colorFor(acc.dist(Number(this.getAttribute('data-prov-id')), this.getAttribute('data-dist-id')));
+      })
+      .attr('fill-opacity', 0.96);
+  } else {
+    mapRuntime.provincesG
+      .selectAll('path.province-path')
+      .attr('fill', function () {
+        return mainScale.colorFor(acc.prov(Number(this.getAttribute('data-prov-id'))));
+      })
+      .attr('fill-opacity', function () {
+        const pid = Number(this.getAttribute('data-prov-id'));
+        return zoomedPid && pid !== zoomedPid ? 0.45 : 0.96;
+      });
+    if (zoomedPid && zoomScale) {
+      mapRuntime.focusedDistrictsG
+        .selectAll('path.focused-district-path')
+        .attr('fill', function () {
+          return zoomScale.colorFor(acc.dist(zoomedPid, this.getAttribute('data-dist-id')));
+        })
+        .attr('fill-opacity', function () {
+          const cur = Number(this.getAttribute('fill-opacity'));
+          return Number.isFinite(cur) && cur < 0.5 ? cur : 0.96;
+        });
+    }
+  }
+
+  const badge = document.getElementById('mapStatusBadge');
+  if (badge && !zoomedPid) {
+    badge.textContent = `${isDistrictLevel ? '973 İlçe' : '81 İl'} · ${acc.label} Katılımı (%${mainStats.min.toFixed(1)} – %${mainStats.max.toFixed(1)})`;
+  }
+
+  if (!legendEl) return;
+  const unitName = isDistrictLevel ? 'ilçe' : 'il';
+  const scaleRow = (stats, scale, title) => `
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-white border border-teal-200 font-extrabold text-slate-900">
+            <span class="w-2.5 h-2.5 rounded-full" style="background:${TURNOUT_MAP_COLOR}"></span>
+            <span>${title}</span>
+          </span>
+          <span class="text-slate-600">En yüksek: <strong class="text-slate-900">%${stats.max.toFixed(2)}</strong> (${escapeHtml(stats.maxLabel)})</span>
+          <span class="text-slate-600">· En düşük: <strong class="text-slate-900">%${stats.min.toFixed(2)}</strong> (${escapeHtml(stats.minLabel)})</span>
+        </div>
+        <div class="flex items-center gap-2 min-w-[200px] sm:min-w-[240px]">
+          <span class="text-[10px] font-bold text-slate-500">%${stats.min.toFixed(1)}</span>
+          <div class="flex-1">
+            <div class="party-scale-bar w-full" style="background:${scale.gradientCss}"></div>
+            <div class="flex justify-between text-[9px] text-slate-400 mt-0.5">
+              <span>Düşük</span>
+              <span>%${((stats.min + stats.max) / 2).toFixed(1)}</span>
+              <span>Yüksek</span>
+            </div>
+          </div>
+          <span class="text-[10px] font-bold text-slate-800">%${stats.max.toFixed(1)}</span>
+        </div>
+      </div>`;
+  legendEl.classList.remove('hidden');
+  legendEl.innerHTML = `
+    ${scaleRow(mainStats, mainScale, `${acc.label} Katılımı · Türkiye %${acc.national !== null ? Number(acc.national).toFixed(2) : '—'}`)}
+    ${zoomedPid && zoomStats ? scaleRow(zoomStats, zoomScale, `${escapeHtml(PROVINCE_MAP[zoomedPid]?.name || '')} ilçeleri (ayrı ölçek)`) : ''}
+    <div class="text-[10px] text-slate-500 pt-1 border-t border-teal-200/70">
+      Katılım = oy kullanan / kayıtlı seçmen (yurt içi, geçersiz oylar dahil). Renk ölçeği haritadaki en düşük ve en yüksek ${unitName} değerine göre gerilir.
+    </div>
+  `;
+}
+
+function updateMapVisuals() {
+  updateMapVisualsBase();
+  applyTurnoutMapOverlay();
+}
+
 function showMapTooltip(event, provId) {
   const tooltipEl = document.getElementById('mapTooltip');
   if (!tooltipEl || !state.sim) return;
@@ -1806,7 +1983,7 @@ function showDistrictTooltip(event, provId, distId, isNational = false) {
     <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-700/80">
       <div class="min-w-0">
         <div class="font-extrabold text-sm text-white truncate">${escapeHtml(dist.name)}</div>
-        <div class="text-[10px] text-slate-400">${provObj ? `${provObj.plate} ${provObj.name}` : ''}${typeof DISTRICT_TO_ELECTORAL_REGION !== 'undefined' && DISTRICT_TO_ELECTORAL_REGION[dist.id] ? ` · ${DISTRICT_TO_ELECTORAL_REGION[dist.id].shortName}` : ''} · ~${dist.votes.toLocaleString('tr-TR')} oy</div>
+        <div class="text-[10px] text-slate-400">${provObj ? `${provObj.plate} ${provObj.name}` : ''}${typeof DISTRICT_TO_ELECTORAL_REGION !== 'undefined' && DISTRICT_TO_ELECTORAL_REGION[dist.id] ? ` · ${DISTRICT_TO_ELECTORAL_REGION[dist.id].shortName}` : ''} · ~${typeof presValidVotesText === 'function' ? presValidVotesText(null, res.votes ?? dist.votes) : dist.votes.toLocaleString('tr-TR')} geçerli oy</div>
       </div>
       ${sourceBadge}
     </div>
@@ -1821,3 +1998,37 @@ function showDistrictTooltip(event, provId, distId, isNational = false) {
   tooltipEl.classList.remove('hidden');
   moveMapTooltip(event);
 }
+
+// Katılım haritasında il / ilçe ipuçlarının başına katılım satırı eklenir
+(function addTurnoutLineToMapTooltips() {
+  const insertLine = (label, val) => {
+    const el = document.getElementById('mapTooltip');
+    if (!el || !el.innerHTML || val === null || val === undefined || !Number.isFinite(Number(val))) return;
+    el.insertAdjacentHTML(
+      'afterbegin',
+      `<div class="mb-1.5 px-2 py-1 rounded-md bg-teal-900/70 border border-teal-400/40 text-[11px] font-extrabold text-teal-100 tabular-nums">${label} katılımı: %${Number(val).toFixed(2)}</div>`
+    );
+  };
+  const baseProv = window.showMapTooltip;
+  const baseDist = window.showDistrictTooltip;
+  if (typeof baseProv === 'function') {
+    window.showMapTooltip = function (event, provId, ...rest) {
+      const r = baseProv.call(this, event, provId, ...rest);
+      if (isTurnoutMapActive()) {
+        const acc = getTurnoutMapAccessors();
+        insertLine(acc.label, acc.prov(Number(provId)));
+      }
+      return r;
+    };
+  }
+  if (typeof baseDist === 'function') {
+    window.showDistrictTooltip = function (event, provId, distId, ...rest) {
+      const r = baseDist.call(this, event, provId, distId, ...rest);
+      if (isTurnoutMapActive()) {
+        const acc = getTurnoutMapAccessors();
+        insertLine(acc.label, acc.dist(Number(provId), distId));
+      }
+      return r;
+    };
+  }
+})();

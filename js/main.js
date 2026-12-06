@@ -656,7 +656,7 @@ function normalizeAllPresTransfers() {
 }
 
 function setMainPresMapMode(mode) {
-  if (mode !== 'winner' && mode !== 'candidate') return;
+  if (mode !== 'winner' && mode !== 'candidate' && mode !== 'turnout') return;
   state.presMapMode = mode;
   renderSummaryCards();
   updateMapVisuals();
@@ -673,7 +673,7 @@ function setMainPresMapCand(candId) {
 }
 
 function setDistPresMapMode(mode) {
-  if (mode !== 'winner' && mode !== 'candidate') return;
+  if (mode !== 'winner' && mode !== 'candidate' && mode !== 'turnout') return;
   state.presDistMapMode = mode;
   renderDistrictDemoPanel();
 }

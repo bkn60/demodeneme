@@ -2170,7 +2170,7 @@ function renderMainMapPresLegend() {
       type="button"
       data-main-pres-pick="winner"
       class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-bold border transition ${
-        !isSingle
+        state.presMapMode === 'winner'
           ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
           : 'bg-white text-slate-700 border-violet-200 hover:border-violet-400'
       }"
@@ -3311,7 +3311,7 @@ function renderMapSideResultsPanel() {
 
     badgeEl.textContent = prov.plate;
     titleEl.textContent = `${dist.name} İlçesi`;
-    metaEl.textContent = `${prov.name}${regTag ? ` · ${regTag.shortName} (${regTag.mv} MV)` : ''} · ~${dist.votes.toLocaleString('tr-TR')} oy`;
+    metaEl.textContent = `${prov.name}${regTag ? ` · ${regTag.shortName} (${regTag.mv} MV)` : ''} · ~${presValidVotesText(null, dRes.votes ?? dist.votes)} geçerli oy`;
 
     statusRowEl.innerHTML = dRes.flipped
       ? `<span class="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold">
@@ -3372,7 +3372,7 @@ function renderMapSideResultsPanel() {
 
     badgeEl.textContent = `${rRes.regionNo}.B`;
     titleEl.textContent = rRes.name;
-    metaEl.textContent = `${rRes.mv} Milletvekili · ${rRes.districtIds.length} İlçe · ~${Math.round(rRes.votes).toLocaleString('tr-TR')} oy`;
+    metaEl.textContent = `${rRes.mv} Milletvekili · ${rRes.districtIds.length} İlçe · ~${Math.round(rRes.votes).toLocaleString('tr-TR')} geçerli oy`;
 
     statusRowEl.innerHTML = rRes.flipped
       ? `<span class="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold">
@@ -3451,7 +3451,7 @@ function renderMapSideResultsPanel() {
 
   badgeEl.textContent = prov.plate;
   titleEl.textContent = prov.name;
-  metaEl.textContent = `${prov.mv} MV${regionsList ? ` (${regionsList.length} Bölge)` : ''} · ${prov.region} · ~${prov.votes.toLocaleString('tr-TR')} oy`;
+  metaEl.textContent = `${prov.mv} MV${regionsList ? ` (${regionsList.length} Bölge)` : ''} · ${prov.region} · ~${presValidVotesText(null, res.votes ?? prov.votes)} geçerli oy`;
 
   statusRowEl.innerHTML = res.flipped
     ? `<span class="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold">
@@ -3567,7 +3567,7 @@ function renderProvinceDetail() {
   document.getElementById('detailProvinceTitle').textContent = `${selReg ? selReg.name : prov.name} · Oy Geçişi & Vekil Hesabı Kanıtı`;
   document.getElementById('detailProvinceMeta').textContent = selReg
     ? `${prov.name} · ${selReg.mv} Milletvekili · ${selReg.districtIds.length} İlçe · ~${Math.round(selReg.votes).toLocaleString('tr-TR')} geçerli oy`
-    : `${prov.region} · ${prov.mv} Milletvekili${res.regions ? ` (${res.regions.length} Seçim Bölgesi)` : ''} · ~${prov.votes.toLocaleString('tr-TR')} geçerli oy`;
+    : `${prov.region} · ${prov.mv} Milletvekili${res.regions ? ` (${res.regions.length} Seçim Bölgesi)` : ''} · ~${presValidVotesText(null, res.votes ?? prov.votes)} geçerli oy`;
 
   const changeBadge = document.getElementById('detailChangeBadge');
   if (activeTarget.flipped) {
@@ -4528,7 +4528,7 @@ function renderDistrictDemoPanel() {
             ${r.flipped ? '<span class="ml-1 text-[9px] px-1 py-0.2 rounded bg-emerald-100 text-emerald-800 font-bold">Değişti</span>' : ''}
           </td>
           ${hasRegions ? `<td class="py-1.5 px-2 whitespace-nowrap"><span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200">${regInfo ? escapeHtml(regInfo.shortName) : '—'}</span></td>` : ''}
-          <td class="py-1.5 px-2 text-right text-slate-500">${dist.votes.toLocaleString('tr-TR')}</td>
+          <td class="py-1.5 px-2 text-right text-slate-500">${presValidVotesText(null, r.votes ?? dist.votes)}</td>
           <td class="py-1.5 px-2 whitespace-nowrap">
             <span class="inline-flex items-center gap-1 font-bold text-slate-900">
               <span class="w-2 h-2 rounded-full" style="background:${winP.color}"></span>
