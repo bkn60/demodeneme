@@ -16,7 +16,7 @@
 
 
   <!-- Özel Stiller -->
-  <link rel="stylesheet" href="css/style.css?v=11.22" />
+  <link rel="stylesheet" href="css/style.css?v=11.23" />
 </head>
 <body class="bg-slate-50 text-slate-900 antialiased min-h-screen flex flex-col">
 
@@ -121,12 +121,6 @@
     </div>
   </header>
 
-  <!-- Her yerden erişilebilen Simüle Et düğmesi -->
-  <button id="runSimFloatingBtn" type="button" data-run-sim
-    class="fixed bottom-4 right-4 z-40 px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold shadow-lg transition">
-    ▶ Simüle Et
-  </button>
-
   <!-- Bildirim Şeridi (alert yerine kullanılır) -->
   <div id="toastBanner" class="hidden fixed bottom-4 right-4 z-50 max-w-sm bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-lg border border-slate-700"></div>
 
@@ -138,7 +132,6 @@
     <!-- SİMÜLASYON DURUM ŞERİDİ: Sonuçlar yalnızca "Simüle Et" ile hesaplanır -->
     <div id="simStatusBanner" role="status" aria-live="polite" class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-2xl border-2 border-emerald-300 bg-emerald-50 text-emerald-950 text-xs font-semibold">
       <span id="simStatusText">Sonuçları görmek için ayarlarını yapıp <strong>Simüle Et</strong>'e bas.</span>
-      <button type="button" data-run-sim class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm transition">▶ Simüle Et</button>
     </div>
 
     <!-- ÜST ÖZET KARTLARI: TBMM 600 MV + KPI KARTLARI -->
@@ -182,7 +175,7 @@
         </div>
 
         <!-- 600 MV Yığılmış Parlamento Çubuğu -->
-        <div class="mt-3 relative" data-sim-result>
+        <div class="mt-3 relative">
           <div id="parliamentBar" class="w-full h-8 rounded-xl overflow-hidden flex bg-slate-100 border border-slate-200 shadow-inner">
             <!-- JS ile doldurulur -->
           </div>
@@ -193,23 +186,23 @@
         </div>
 
         <!-- Milli Bakiye Aşama Özeti -->
-        <div id="nationalRemainderSummaryBar" data-sim-result class="hidden mt-2 px-2.5 py-1.5 rounded-lg bg-indigo-50/70 border border-indigo-200/80 text-[10.5px] text-indigo-950 flex flex-wrap items-center justify-between gap-1 tabular-nums">
+        <div id="nationalRemainderSummaryBar" class="hidden mt-2 px-2.5 py-1.5 rounded-lg bg-indigo-50/70 border border-indigo-200/80 text-[10.5px] text-indigo-950 flex flex-wrap items-center justify-between gap-1 tabular-nums">
           <!-- JS ile doldurulur -->
         </div>
 
         <!-- İttifak Toplam Sandalye Şeridi -->
-        <div id="allianceSummaryBar" data-sim-result class="hidden mt-1.5 px-2.5 py-1.5 rounded-lg bg-amber-50/80 border border-amber-200/80 text-[10.5px] text-slate-800 flex flex-wrap items-center gap-1.5 tabular-nums">
+        <div id="allianceSummaryBar" class="hidden mt-1.5 px-2.5 py-1.5 rounded-lg bg-amber-50/80 border border-amber-200/80 text-[10.5px] text-slate-800 flex flex-wrap items-center gap-1.5 tabular-nums">
           <!-- JS ile doldurulur -->
         </div>
 
         <!-- Sandalye Rozetleri -->
-        <div id="parliamentLegend" data-sim-result class="flex flex-wrap gap-x-3 gap-y-1.5 mt-2.5 text-xs tabular-nums">
+        <div id="parliamentLegend" class="flex flex-wrap gap-x-3 gap-y-1.5 mt-2.5 text-xs tabular-nums">
           <!-- JS ile doldurulur -->
         </div>
       </div>
 
       <!-- Sağ KPI Kartları (4'lü Özet) -->
-      <div class="xl:col-span-4 grid grid-cols-2 gap-3" data-sim-result>
+      <div class="xl:col-span-4 grid grid-cols-2 gap-3">
         <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs flex flex-col justify-between">
           <div class="text-[11px] font-bold text-slate-500">Birinci Parti (TBMM)</div>
           <div id="kpiLeaderValue" class="text-lg sm:text-xl font-black text-slate-900 mt-1 tabular-nums">—</div>
@@ -218,7 +211,7 @@
 
         <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs flex flex-col justify-between">
           <div class="text-[11px] font-bold text-slate-500">El Değiştiren İl</div>
-          <div id="kpiFlippedValue" class="text-lg sm:text-xl font-black text-slate-900 mt-1 tabular-nums">0 / 81</div>
+          <div id="kpiFlippedValue" class="text-lg sm:text-xl font-black text-slate-900 mt-1 tabular-nums">—</div>
           <div id="kpiFlippedSub" class="text-[11px] text-slate-500 mt-1 truncate">2023 bazına göre</div>
         </div>
 
@@ -238,7 +231,7 @@
     </section>
 
     <!-- ÜST ÖZET KARTLARI: CUMHURBAŞKANLIĞI SEÇİMİ (%50 + 1) + KPI KARTLARI -->
-    <section id="presidentialTopSection" data-sim-result class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+    <section id="presidentialTopSection" class="grid grid-cols-1 xl:grid-cols-12 gap-4">
       <!-- CB Oy Dağılım Kartı -->
       <div class="xl:col-span-8 bg-white rounded-2xl border border-violet-200 p-4 shadow-xs flex flex-col justify-between">
         <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
@@ -306,7 +299,7 @@
     </section>
 
     <!-- CUMHURBAŞKANLIĞI 2. TUR PANELİ (HER ZAMAN GÖRÜNÜR · İLK İKİ ADAY) -->
-    <section id="presidentialRunoffSection" data-sim-result class="bg-white rounded-2xl border-2 border-indigo-200/90 p-4 shadow-xs space-y-3">
+    <section id="presidentialRunoffSection" class="bg-white rounded-2xl border-2 border-indigo-200/90 p-4 shadow-xs space-y-3">
       <div class="flex flex-wrap items-start justify-between gap-2 pb-2.5 border-b border-slate-100">
         <div class="space-y-0.5 min-w-0">
           <div class="flex flex-wrap items-center gap-2">
@@ -454,7 +447,7 @@
     </section>
 
     <!-- ÜLKE GENELİ ÇIKAN OY ORANLARI KARTI -->
-    <section data-sim-result class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+    <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
         <div>
           <h2 class="text-sm font-extrabold text-slate-900">Ülke Geneli Simülasyon Oy Oranları</h2>
@@ -578,14 +571,15 @@
           </div>
         </div>
 
-        <!-- Toplam Kontrolü ve Hızlı Dengeleme Butonları -->
+        <!-- Simüle Et ve Sıfırlama Butonları -->
         <div class="flex items-center gap-2 pt-1 border-t border-slate-100">
           <button
-            id="normalizeVotesBtn"
+            id="runSimBtn"
             type="button"
-            class="flex-1 px-3 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white transition shadow-xs"
+            data-run-sim
+            class="flex-1 px-3 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white transition shadow-xs"
           >
-            %100'e Orantılı Dengele
+            ▶ Simüle Et
           </button>
           <button
             id="resetVotesBtn"
@@ -838,7 +832,7 @@
       <div class="lg:col-span-8 xl:col-span-9 space-y-4">
 
         <!-- HARİTA + YAN SEÇİM SONUÇLARI PANELİ KARTI -->
-        <div data-sim-result class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
           <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2">
@@ -1048,7 +1042,7 @@
         </div>
 
         <!-- MİLLİ BAKİYE DAĞITIM & EKSİLTME DENETÇİSİ (Sadece Milli Bakiye Modunda Görünür) -->
-        <div id="milliBakiyeInspectorCard" data-sim-result class="hidden bg-white rounded-2xl border border-indigo-200 p-4 shadow-xs space-y-3">
+        <div id="milliBakiyeInspectorCard" class="hidden bg-white rounded-2xl border border-indigo-200 p-4 shadow-xs space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-indigo-100">
             <div>
               <h3 class="text-sm font-extrabold text-indigo-950">Milli Bakiye (3. &amp; 4. Aşama) Vekil Akışı · 87 Seçim Çevresi</h3>
@@ -1075,7 +1069,7 @@
         </div>
 
         <!-- SEÇİLİ İL / BÖLGE: OY GEÇİŞİ VE VEKİL HESABI YÖNTEMİ KANITI (ALT BÖLME) -->
-        <div data-sim-result class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
             <div class="flex items-center gap-2.5">
               <span id="detailPlateBadge" class="w-8 h-8 rounded-xl bg-slate-900 text-white font-black text-xs flex items-center justify-center tabular-nums">34</span>
@@ -1099,7 +1093,7 @@
         </div>
 
         <!-- SEÇİLİ İL · İLÇE SONUÇLARI KARŞILAŞTIRMA TABLOSU (ALT BÖLME) -->
-        <div id="provinceDistrictCard" data-sim-result class="bg-white rounded-2xl border-2 border-indigo-200/90 p-4 shadow-xs space-y-3">
+        <div id="provinceDistrictCard" class="bg-white rounded-2xl border-2 border-indigo-200/90 p-4 shadow-xs space-y-3">
           <div class="flex flex-wrap items-start justify-between gap-2 pb-2.5 border-b border-slate-100">
             <div class="space-y-0.5 min-w-0">
               <div class="flex flex-wrap items-center gap-2">
@@ -1161,7 +1155,7 @@
     </section>
 
     <!-- ALT BÖLÜM: 81 İL ARANABİLİR SONUÇ TABLOSU -->
-    <section data-sim-result class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+    <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 id="provincesTableTitle" class="text-sm font-extrabold text-slate-900">81 İl Karşılaştırmalı Sonuç Tablosu</h2>
@@ -1233,6 +1227,6 @@
   <script src="js/turkey-map-data.js?v=11.1"></script>
   <script src="js/map.js?v=11.9"></script>
   <script src="js/ui.js?v=11.21"></script>
-  <script src="js/main.js?v=11.22"></script>
+  <script src="js/main.js?v=11.24"></script>
 </body>
 </html>

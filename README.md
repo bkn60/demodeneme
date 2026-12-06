@@ -33,8 +33,8 @@ Bu deneme sürümü, önceki tüm özellikleri (2023 Bazlı Kayıp-Paylaşım Sw
    - Parti kimlikleri: veri tablolarındaki "yep" uygulamada YEP'tir (kimlik `chp`), "chp" ise ayrı CHP partisidir (kimlik `chp_yeni`).
 
 7. **Simüle Et:**
-   - Sonuçlar yalnızca **▶ Simüle Et** düğmesiyle hesaplanır (üstteki durum şeridinde ve sağ altta). Sayfa ilk açıldığında sonuç gösterilmez.
-   - Sonucu değiştiren her ayar (parti oyları, parti ekleme/çıkarma, hazır senaryolar, baraj, seçim sistemi, ittifaklar, oy grupları, katılım, geçiş oranı, belirsizlik ve cumhurbaşkanlığı aday/dağıtım ayarları) yalnızca girişleri günceller; önceki sonuçlar soluk görünür ve "güncel değil" uyarısı çıkar. Haritada il seçmek, harita görünümü ve tablo araması gibi görünüm işlemleri son sonuç üzerinden hemen çalışır.
+   - Sonuçlar yalnızca parti listesinin altındaki **▶ Simüle Et** düğmesiyle hesaplanır; üstteki şerit sonucun durumunu gösterir. Sayfa ilk açıldığında harita ve grafikler veri göstermeden çizilir. Hedefler toplamı 100'ü aşarsa hesaplamada otomatik olarak %100'e oranlanır.
+   - Sonucu değiştiren her ayar (parti oyları, parti ekleme/çıkarma, hazır senaryolar, baraj, seçim sistemi, ittifaklar, oy grupları, katılım, geçiş oranı, belirsizlik ve cumhurbaşkanlığı aday/dağıtım ayarları) yalnızca girişleri günceller; önceki sonuçlar ekranda kalır ve "güncel değil" uyarısı çıkar. Haritada il seçmek, harita görünümü ve tablo araması gibi görünüm işlemleri son sonuç üzerinden hemen çalışır.
    - Belirsizlik açıksa her basışta yeni bir örneklem çekilir.
 
 ## Çalıştırma
