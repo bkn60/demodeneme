@@ -821,23 +821,6 @@ function setShowProvinceDistrictPanel(visible, scrollIntoView = false) {
   }
 }
 
-function normalizeTargetVotes() {
-  const activeParties = getActiveParties();
-  const sum = activeParties.reduce((acc, p) => acc + Math.max(0, Number(state.targetVotes[p.id]) || 0), 0);
-  if (sum <= 0) {
-    const effBase = computeEffectiveNationalBase();
-    for (const p of PARTIES) state.targetVotes[p.id] = isPartyActive(p.id) ? Number((effBase[p.id] || 0).toFixed(2)) : 0;
-  } else {
-    for (const p of PARTIES) {
-      state.targetVotes[p.id] = isPartyActive(p.id)
-        ? Number((((Math.max(0, Number(state.targetVotes[p.id]) || 0)) / sum) * 100).toFixed(2))
-        : 0;
-    }
-  }
-  recomputeAndRender();
-  showToast("Aktif parti hedefleri orantılı olarak %100'e dengelendi.");
-}
-
 function applyPreset(presetName) {
   if (presetName === 'reset') {
     state.activePartyIds = [...DEFAULT_ACTIVE_PARTY_IDS];
@@ -908,6 +891,8 @@ function pickSimState() {
 
 /** Sonuç çizimini son hesaplamanın ayarlarıyla yapar (girişler canlı kalır). */
 function withSimState(fn, args) {
+  // İlk Simüle Et'ten önce sonuç çizilmez: harita ve kartlar boş çerçeve olarak kalır
+  if (!state.simHasRun) return undefined;
   if (!simStateSnapshot || simRenderMode === 'sim') return fn.apply(null, args);
   simLiveSaved = pickSimState();
   Object.assign(state, simStateSnapshot);
@@ -947,10 +932,10 @@ function updateSimStatusUI() {
   if (banner && text) {
     if (pending) {
       banner.className = 'flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-2xl border-2 border-emerald-300 bg-emerald-50 text-emerald-950 text-xs font-semibold';
-      text.innerHTML = "Henüz sonuç yok. Ayarlarını yapıp <strong>Simüle Et</strong>'e bas.";
+      text.innerHTML = "Henüz sonuç yok. Ayarlarını yapıp parti listesinin altındaki <strong>▶ Simüle Et</strong>'e bas.";
     } else if (stale) {
       banner.className = 'flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-2xl border-2 border-amber-400 bg-amber-50 text-amber-950 text-xs font-semibold';
-      text.innerHTML = "⚠️ Ayarlar değişti; gösterilen sonuçlar <strong>güncel değil</strong>. Yeni sonuç için <strong>Simüle Et</strong>'e bas.";
+      text.innerHTML = "⚠️ Ayarlar değişti; gösterilen sonuçlar <strong>güncel değil</strong>. Yeni sonuç için parti listesinin altındaki <strong>▶ Simüle Et</strong>'e bas.";
     } else {
       banner.className = 'flex flex-wrap items-center justify-between gap-2 px-4 py-2 rounded-2xl border border-slate-200 bg-white text-slate-600 text-xs font-semibold';
       text.innerHTML = '✓ Sonuçlar güncel ayarlarla hesaplandı.';
@@ -959,6 +944,18 @@ function updateSimStatusUI() {
   document.querySelectorAll('[data-run-sim]').forEach((btn) => {
     btn.classList.toggle('sim-run-attention', pending || stale);
   });
+}
+
+/** Sonuç yokken haritayı veri göstermeden çiz (iller gri, ilçe katmanları gizli). */
+function paintEmptyMap() {
+  if (typeof mapRuntime === 'undefined' || !mapRuntime.initialized) return;
+  mapRuntime.provincesG.selectAll('path.province-path').attr('fill', '#e2e8f0').attr('fill-opacity', 1);
+  // Yalnızca updateMapVisuals'ın kendisinin yeniden açtığı katmanlar gizlenir
+  for (const g of ['focusedDistrictsG', 'focusedDistrictLabelsG']) {
+    if (mapRuntime[g]) mapRuntime[g].style('display', 'none');
+  }
+  const badge = document.getElementById('mapStatusBadge');
+  if (badge) badge.textContent = "Sonuç yok · Simüle Et'e bas";
 }
 
 /** Sonucu değiştiren bir ayar değişti: girişleri güncelle, sonucu güncel değil olarak işaretle. */
@@ -981,9 +978,9 @@ function runSimulationAndRender() {
     state.simSeed = (Math.floor(Math.random() * 0x7fffffff) ^ Date.now()) >>> 0;
     state.drawCount += 1;
   }
-  computeAndRenderResults();
-  state.simHasRun = true;
+  state.simHasRun = true; // çizimden önce: sonuç çizen fonksiyonlar bu bayrağa bakar
   state.simDirty = false;
+  computeAndRenderResults();
   updateSimStatusUI();
 }
 
@@ -1264,7 +1261,6 @@ function bindAllEvents() {
   });
 
   // Dengeleme ve sıfırlama butonları
-  document.getElementById('normalizeVotesBtn').addEventListener('click', normalizeTargetVotes);
   document.getElementById('resetVotesBtn').addEventListener('click', () => applyPreset('base2023'));
 
   // Harita görünüm kontrolleri
@@ -1589,7 +1585,7 @@ function bindAllEvents() {
     'renderNationalVotesCard', 'renderMilliBakiyeInspector', 'renderMapSideResultsPanel', 'renderPresidentialTopCard',
     'renderMainMapPartyLegend', 'renderDistrictMapPartyLegend', 'renderMainMapAllianceLegend',
     'renderDistrictMapAllianceLegend', 'renderMainMapPresLegend', 'renderDistrictMapPresLegend',
-    'showMapTooltip', 'showDistrictTooltip', 'zoomMainMapToProvince',
+    'showMapTooltip', 'showDistrictTooltip',
   ];
   const liveFns = [
     'updatePartyControlsUI', 'updateTurnoutUI', 'updateSwingBlendUI', 'updateUncertaintyUI', 'renderVoteGroupsUI',
@@ -1599,6 +1595,12 @@ function bindAllEvents() {
     const orig = window[name];
     if (typeof orig === 'function') window[name] = function (...args) { return withSimState(orig, args); };
   }
+  // İlk Simüle Et'ten önce harita veri göstermeden, nötr renkte çizilir
+  const origMap = window.updateMapVisuals;
+  window.updateMapVisuals = function (...args) {
+    if (!state.simHasRun) return paintEmptyMap();
+    return origMap.apply(null, args);
+  };
   for (const name of liveFns) {
     const orig = window[name];
     if (typeof orig === 'function') window[name] = function (...args) { return withLiveState(orig, args); };
@@ -1614,9 +1616,9 @@ function safeBoot() {
     initMapCanvas();
     // Yapılar hazırlanır ama sonuçlar Simüle Et'e basılana kadar gizli kalır
     syncDigerRemainder();
-    computeAndRenderResults();
     state.simHasRun = false;
     state.simDirty = true;
+    computeAndRenderResults(); // sonuç çizimleri simHasRun=false iken atlanır, harita boş çizilir
     updateSimStatusUI();
     document.querySelectorAll('[data-run-sim]').forEach((btn) => btn.addEventListener('click', runSimulationAndRender));
   } catch (err) {
