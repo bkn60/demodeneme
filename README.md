@@ -44,6 +44,11 @@ Bu deneme sürümü, önceki tüm özellikleri (2023 Bazlı Kayıp-Paylaşım Sw
    - **2. tur:** Her 1. tur adayının seçmeni ve **1. tura katılmayanlar** (sandığa gitmeyen seçmen + 1. turda Hiçbiri diyenler) A / B / Hiçbiri olarak dağıtılır (her satırda toplam %100). Hiçbiri değiştirildiğinde A:B oranı korunur; kaydırıcı yalnızca oy verecek kısmın bölüşümünü değiştirir. Varsayılan: finalistler kendi adaylarına %100, elenenler 50/50, 1. tura katılmayanlar %100 Hiçbiri.
    - Haritada bir il, seçim bölgesi veya ilçeye tıklandığında yan panelde açık görünümün katılımı (Meclis, CB 1. tur ya da CB 2. tur) oy kullanan / seçmen sayısıyla gösterilir.
 
+9. **Katılım Haritası:**
+   - Meclis harita modlarında (Kazanan / Değişenler / Tek Parti / İttifak) ve CB modlarında (Kazanan Aday / Tek Aday) **Katılım** seçeneği vardır; açık görünümün (Meclis, CB 1. tur ya da CB 2. tur) katılım oranını tek renk tonuyla boyar.
+   - Renk ölçeği haritadaki en düşük ve en yüksek değere göre gerilir (81 il ya da 973 ilçe). Bir ile yakınlaşıldığında o ilin ilçeleri kendi ölçeğiyle boyanır. Lejantta en yüksek / en düşük bölge ve Türkiye geneli yazılır; ipuçlarının başında katılım gösterilir.
+   - Meclis görünümündeki oy sayıları (yan panel, il detayı, ilçe tablosu, ipuçları) simülasyondaki geçerli oyu gösterir; katılım ayarları değişince bu sayılar da değişir.
+
 ## Çalıştırma
 
 Klasör yapısını koruyarak (`index.html`, `css/style.css`, `js/*.js`) doğrudan tarayıcıda açabilir veya GitHub Pages'te ayrı bir dal/repo olarak yayınlayabilirsiniz.

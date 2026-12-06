@@ -886,6 +886,9 @@
                   <button type="button" data-map-mode="alliance" class="map-mode-btn px-2 py-1 rounded-md font-semibold transition">
                     İttifak
                   </button>
+                  <button type="button" data-map-mode="turnout" class="map-mode-btn px-2 py-1 rounded-md font-semibold transition">
+                    Katılım
+                  </button>
                 </div>
 
                 <div id="mapPartySelectWrap" class="hidden inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-white border border-slate-300 shadow-xs">
@@ -903,6 +906,9 @@
                   </button>
                   <button type="button" data-pres-map-mode="candidate" class="pres-map-mode-btn px-2 py-1 rounded-md font-semibold transition">
                     Tek Aday
+                  </button>
+                  <button type="button" data-pres-map-mode="turnout" class="pres-map-mode-btn px-2 py-1 rounded-md font-semibold transition">
+                    Katılım
                   </button>
                 </div>
 
@@ -1032,6 +1038,11 @@
 
           <!-- Cumhurbaşkanlığı Harita Özeti & Tek Aday Renk Skalası (Sadece CB modunda görünür) -->
           <div id="mapPresLegendBar" class="hidden mt-2.5 px-3 py-2.5 rounded-xl bg-violet-50/70 border border-violet-200/90 text-[11px] text-slate-800 space-y-2 tabular-nums">
+            <!-- JS ile doldurulur -->
+          </div>
+
+          <!-- Katılım Haritası Renk Skalası (Sadece Katılım modunda görünür) -->
+          <div id="mapTurnoutLegendBar" class="hidden mt-2.5 px-3 py-2.5 rounded-xl bg-teal-50/70 border border-teal-200/90 text-[11px] text-slate-800 space-y-2 tabular-nums">
             <!-- JS ile doldurulur -->
           </div>
 
@@ -1225,8 +1236,8 @@
   <script src="js/math.js?v=11.9"></script>
   <script src="js/engine.js?v=11.21"></script>
   <script src="js/turkey-map-data.js?v=11.1"></script>
-  <script src="js/map.js?v=11.10"></script>
-  <script src="js/ui.js?v=11.23"></script>
-  <script src="js/main.js?v=11.27"></script>
+  <script src="js/map.js?v=11.11"></script>
+  <script src="js/ui.js?v=11.24"></script>
+  <script src="js/main.js?v=11.28"></script>
 </body>
 </html>
