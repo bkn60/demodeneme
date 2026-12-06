@@ -2017,13 +2017,6 @@ function buildVoteGroups(voteGroupsInput, sampledNational, activePartiesInput = 
     }
   }
 
-  const inactiveBaseOwner = {};
-  for (const grp of voteGroupsInput || []) {
-    for (const pid of getVoteGroupBaseMembers(grp)) {
-      if (!activeSet.has(pid) && !inactiveBaseOwner[pid]) inactiveBaseOwner[pid] = grp.id;
-    }
-  }
-
   const customGroups = [];
   const allGroups = [];
   const makeGroup = (obj) => {
@@ -2058,9 +2051,7 @@ function buildVoteGroups(voteGroupsInput, sampledNational, activePartiesInput = 
       (pid) => PARTY_MAP[pid] && !activeSet.has(pid)
     );
     // Baz tarafındaki pasif partiler: baz oyunun tamamı bu gruba sayılır (Diğer'e değil)
-    const inactiveBaseMembers = getVoteGroupBaseMembers(grp).filter(
-      (pid) => pid !== 'diger' && PARTY_MAP[pid] && !activeSet.has(pid) && inactiveBaseOwner[pid] === grp.id
-    );
+    const inactiveBaseMembers = getVoteGroupBaseMembers(grp).filter((pid) => inactiveBaseOwnerAll[pid] === grp.id);
     if (members.length === 0 && baseMembers.length === 0 && inactiveBaseMembers.length === 0) continue;
     const baseWeights = {};
     for (const pid of inactiveBaseMembers) baseWeights[pid] = 1;

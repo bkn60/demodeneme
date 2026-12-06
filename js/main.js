@@ -151,13 +151,6 @@ function setMainMapParty(partyId) {
   renderProvinceDetail();
 }
 
-function setDistrictMapParty(partyId) {
-  if (!PARTY_MAP[partyId]) return;
-  state.districtMapPartyId = partyId;
-  state.districtMapMode = 'party';
-  renderDistrictDemoPanel();
-}
-
 function focusPartyOnMaps(partyId) {
   if (!PARTY_MAP[partyId]) return;
   const alreadyFocused =
@@ -288,12 +281,6 @@ function setMainMapAllianceFocus(focusId) {
   renderSummaryCards();
   updateMapVisuals();
   renderProvinceDetail();
-}
-
-function setDistrictMapAllianceFocus(focusId) {
-  state.districtMapAllianceFocusId = focusId || 'all';
-  state.districtMapMode = 'alliance';
-  renderDistrictDemoPanel();
 }
 
 function focusAllianceOnMaps(allianceId) {
@@ -670,19 +657,6 @@ function setMainPresMapCand(candId) {
   renderSummaryCards();
   updateMapVisuals();
   renderProvinceDetail();
-}
-
-function setDistPresMapMode(mode) {
-  if (mode !== 'winner' && mode !== 'candidate' && mode !== 'turnout') return;
-  state.presDistMapMode = mode;
-  renderDistrictDemoPanel();
-}
-
-function setDistPresMapCand(candId) {
-  if (!getActivePresData()?.candById?.[candId]) return;
-  state.presDistMapCandId = candId;
-  state.presDistMapMode = 'candidate';
-  renderDistrictDemoPanel();
 }
 
 function focusPresCandOnMaps(candId) {
@@ -1244,17 +1218,6 @@ function bindAllEvents() {
       setShowProvinceDistrictPanel(!state.showProvinceDistrictPanel, !state.showProvinceDistrictPanel);
     });
   }
-  const provDistZoomReset = document.getElementById('provinceDistrictZoomResetBtn');
-  if (provDistZoomReset) {
-    provDistZoomReset.addEventListener('click', resetProvinceDistrictZoom);
-  }
-
-  document.querySelectorAll('.district-map-mode-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.districtMapMode = btn.getAttribute('data-district-map-mode');
-      renderDistrictDemoPanel();
-    });
-  });
   const distLblToggle = document.getElementById('showDistrictLabelsToggle');
   if (distLblToggle) {
     distLblToggle.addEventListener('change', (e) => {
@@ -1342,22 +1305,11 @@ function bindAllEvents() {
   if (mapPartySel) {
     mapPartySel.addEventListener('change', (e) => setMainMapParty(e.target.value));
   }
-  const distPartySel = document.getElementById('districtMapPartySelect');
-  if (distPartySel) {
-    distPartySel.addEventListener('change', (e) => setDistrictMapParty(e.target.value));
-  }
   const mainLegendBar = document.getElementById('mapPartyLegendBar');
   if (mainLegendBar) {
     mainLegendBar.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-main-party-pick]');
       if (btn) setMainMapParty(btn.getAttribute('data-main-party-pick'));
-    });
-  }
-  const distLegendBar = document.getElementById('districtPartyLegendBar');
-  if (distLegendBar) {
-    distLegendBar.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-dist-party-pick]');
-      if (btn) setDistrictMapParty(btn.getAttribute('data-dist-party-pick'));
     });
   }
   const natVoteGrid = document.getElementById('nationalVoteGrid');
@@ -1384,18 +1336,6 @@ function bindAllEvents() {
       }
       const btn = e.target.closest('[data-main-alliance-pick]');
       if (btn) setMainMapAllianceFocus(btn.getAttribute('data-main-alliance-pick'));
-    });
-  }
-
-  const distAllLegend = document.getElementById('districtAllianceLegendBar');
-  if (distAllLegend) {
-    distAllLegend.addEventListener('click', (e) => {
-      if (e.target.closest('[data-load-preset-alliances]')) {
-        applyAlliancePreset2023();
-        return;
-      }
-      const btn = e.target.closest('[data-dist-alliance-pick]');
-      if (btn) setDistrictMapAllianceFocus(btn.getAttribute('data-dist-alliance-pick'));
     });
   }
 
@@ -1557,24 +1497,6 @@ function bindAllEvents() {
     });
   }
 
-  // CB İlçe Haritası mod & aday seçicileri
-  document.querySelectorAll('.pres-dist-map-mode-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      setDistPresMapMode(btn.getAttribute('data-pres-dist-map-mode'));
-    });
-  });
-  const presDistSel = document.getElementById('presDistCandSelect');
-  if (presDistSel) {
-    presDistSel.addEventListener('change', (e) => setDistPresMapCand(e.target.value));
-  }
-  const distPresLeg = document.getElementById('districtPresLegendBar');
-  if (distPresLeg) {
-    distPresLeg.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-dist-pres-pick]');
-      if (btn) setDistPresMapCand(btn.getAttribute('data-dist-pres-pick'));
-    });
-  }
-
   // CB 1. Tur <-> 2. Tur görünüm geçiş butonları
   document.querySelectorAll('.pres-round-view-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1651,8 +1573,7 @@ function bindAllEvents() {
   const resultFns = [
     'renderSummaryCards', 'updateMapVisuals', 'renderDistrictDemoPanel', 'renderProvinceDetail', 'renderTableBody',
     'renderNationalVotesCard', 'renderMilliBakiyeInspector', 'renderMapSideResultsPanel', 'renderPresidentialTopCard',
-    'renderMainMapPartyLegend', 'renderDistrictMapPartyLegend', 'renderMainMapAllianceLegend',
-    'renderDistrictMapAllianceLegend', 'renderMainMapPresLegend', 'renderDistrictMapPresLegend',
+    'renderMainMapPartyLegend', 'renderMainMapAllianceLegend', 'renderMainMapPresLegend',
     'showMapTooltip', 'showDistrictTooltip',
   ];
   const liveFns = [
