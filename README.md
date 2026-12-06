@@ -29,7 +29,7 @@ Bu deneme sürümü, önceki tüm özellikleri (2023 Bazlı Kayıp-Paylaşım Sw
 
 6. **Hesap Bazları (oy hesaplamaları):**
    - Oy hesaplamaları 2023 verisiyle değil, ayrı *hesap bazlarıyla* yapılır (`js/calc-bases-data.js`); 2023 verisi grafiklerdeki karşılaştırmalar, partilerin yanındaki baz oranlar ve katılım oranı/geçerli oy ağırlıkları için aynen korunur.
-   - **İl hesap bazları:** kullanıcının il verileri tablosu (81 il, 37 parti + Diğer). Ülke geneli hesap bazı bu verilerin 2023 geçerli oyla ağırlıklı toplamıdır.
+   - **İl hesap bazları:** kullanıcının il verileri tablosu (81 il, 37 parti + Diğer). Üzerine il düzeltmesi uygulanmıştır: pozitif değerde AKP'den YEP'e, negatif değerde YEP'ten AKP'ye puan kaydırılır (Bingöl: YEP ve CHP %0,1'e indirilip kalan 0,7 puan DEVA'dan düşüldü). İlçe hesap bazları ve 2023 verileri bu düzeltmeden etkilenmez. Ülke geneli hesap bazı bu verilerin 2023 geçerli oyla ağırlıklı toplamıdır.
    - **İlçe hesap bazları:** 2023 ilçe bazından başlanır; 2023'te o ilçede verisi olmayan (0,01 yer tutucu) partiler için kaynak partiye göre değer üretilir: `(il partisi ÷ il kaynak partisi) × ilçedeki 2023 kaynak parti bazı`. İstanbul, Ankara, İzmir ve Bursa'da oran ilçenin seçim bölgesinin verisinden alınır (bu bölge verileri yalnızca üretimde kullanılır). 0,01'in altında kalan üretilen değerler 0,01'e sabitlenir, ilçe toplamı 100'e dengelenir. İl ve ilçe hesap bazları birebir uyuşmayabilir; simülasyon (IPF) bunları dengeler.
    - Parti kimlikleri: veri tablolarındaki "yep" uygulamada YEP'tir (kimlik `chp`), "chp" ise ayrı CHP partisidir (kimlik `chp_yeni`).
 
