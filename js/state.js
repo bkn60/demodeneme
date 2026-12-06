@@ -55,7 +55,6 @@ const state = {
   districtMapPartyId: 'akp',       // Tek parti ilçe görünümünde seçili parti
   districtMapAllianceFocusId: 'all', // 'all' (kazanan ittifak/blok) | ittifak id'si
   showDistrictLabels: true,        // Yakınlaşılan ilde ilçe adlarını göster
-  districtDataVersion: 0,          // CSV/JSON ile dışarıdan 2023 verisi yüklendikçe artar
   ipfEnabled: true,       // IPF (RAS) ulusal dengeleme
   simSeed: 20230514,      // Deterministik PRNG tohumu
   drawCount: 0,

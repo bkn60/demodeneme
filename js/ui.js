@@ -128,9 +128,17 @@ function buildPartyControlsOnce() {
     inp.addEventListener('input', () => {
       const pid = inp.getAttribute('data-party-num');
       if (pid === 'diger') return;
-      const v = Math.max(0, Math.min(100, Number(inp.value) || 0));
-      state.targetVotes[pid] = v;
+      // Kutu yazım sırasında boşken (ör. sayıyı silip yenisini yazarken) partiyi 0'a çekme
+      const raw = String(inp.value).replace(',', '.').trim();
+      if (raw === '') return;
+      const num = Number(raw);
+      if (!Number.isFinite(num)) return;
+      state.targetVotes[pid] = Math.max(0, Math.min(100, num));
       recomputeAndRender(pid);
+    });
+    inp.addEventListener('change', () => {
+      const pid = inp.getAttribute('data-party-num');
+      inp.value = (Number(state.targetVotes[pid]) || 0).toFixed(1);
     });
   });
 
@@ -165,6 +173,17 @@ function updatePartyControlsUI(activeInputPartyId = null) {
     diff100 <= 0.15
       ? 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 tabular-nums'
       : 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300 tabular-nums';
+  const overEl = document.getElementById('totalOverWarning');
+  if (overEl) {
+    const over = total > 100.05;
+    overEl.classList.toggle('hidden', !over);
+    if (over) {
+      const ex = ((10 * 100) / total).toFixed(2).replace('.', ',');
+      overEl.textContent = `Girilen oranların toplamı %${total.toFixed(1).replace('.', ',')}. 100'ü aştığı için Diğer %0 oldu ve bütün hedefler aynı oranda küçültülerek toplam %100'e indirildi (ör. %10 girilen bir parti %${ex} olarak hesaplanır).`;
+    }
+  }
+  const thrWarn = document.getElementById('thresholdIgnoredWarning');
+  if (thrWarn) thrWarn.classList.toggle('hidden', !sim.thresholdIgnored);
 
   const eligibleSet = new Set(sim.eligibleParties);
   const activeParties = getActiveParties();
@@ -4092,7 +4111,7 @@ function renderDistrictDemoPanel() {
         'px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-700 flex flex-wrap items-center justify-between gap-2';
     }
     if (noticeText) {
-      noticeText.innerHTML = `<strong>Yer Tutucu Veri:</strong> ${escapeHtml(distSim.provName)} için 2023 ilçe sonuçları henüz yüklenmediğinden başlangıçta il ortalaması kullanılıyor. <strong>İlçe Belirsizliği (0–100)</strong> ile ilçe farklarını test edebilir veya sağdan 2023 CSV/JSON yükleyebilirsiniz.`;
+      noticeText.innerHTML = `<strong>Yer Tutucu Veri:</strong> ${escapeHtml(distSim.provName)} için 2023 ilçe sonuçları henüz yüklenmediğinden başlangıçta il ortalaması kullanılıyor. <strong>İlçe Belirsizliği (0–100)</strong> ile ilçe farklarını test edebilirsiniz.`;
     }
   } else {
     card.className = 'bg-white rounded-2xl border-2 border-amber-300/90 p-4 shadow-xs space-y-3';
@@ -4106,7 +4125,7 @@ function renderDistrictDemoPanel() {
         'px-3 py-2 rounded-xl bg-emerald-50/60 border border-emerald-200 text-[11px] text-emerald-950 flex flex-wrap items-center justify-between gap-2';
     }
     if (noticeText) {
-      noticeText.innerHTML = `<strong>2023 Gerçek İlçe Verisi Aktif:</strong> ${escapeHtml(distSim.provName)} ilinin ${distSim.districts.length} ilçesi 14 Mayıs 2023 ilçe baz verileriyle hesaplanıyor. Diğer iller için de CSV/JSON yükleyebilirsiniz.`;
+      noticeText.innerHTML = `<strong>2023 Gerçek İlçe Verisi Aktif:</strong> ${escapeHtml(distSim.provName)} ilinin ${distSim.districts.length} ilçesi hesap bazlarıyla hesaplanıyor; karşılaştırmalar 14 Mayıs 2023 ilçe sonuçlarına göredir.`;
     }
   }
 

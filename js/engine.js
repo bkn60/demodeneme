@@ -48,8 +48,10 @@ function buildElectionEntities(nationalPctObj, thresholdEnabled, alliances, alli
     return false;
   }).map((p) => p.id);
 
-  // Ekstrem senaryoda hiçbir parti barajı geçemezse tüm aktif partileri (Diğer hariç) açık tut
+  // Hiçbir parti (veya ittifak) barajı geçemezse baraj yok sayılır: tüm aktif partiler (Diğer hariç) açık
+  let thresholdIgnored = false;
   if (eligibleIds.length === 0) {
+    thresholdIgnored = Boolean(thresholdEnabled);
     eligibleIds = activeParties.filter((p) => p.id !== 'diger').map((p) => p.id);
   }
 
@@ -119,6 +121,7 @@ function buildElectionEntities(nationalPctObj, thresholdEnabled, alliances, alli
     eligibleIds,
     entities,
     hasMultiMemberAlliance,
+    thresholdIgnored,
   };
 }
 
@@ -3285,5 +3288,6 @@ function runSimulationCore() {
     mbAvgProximityPct,
     mbAvgPartyProximityPct,
     eligibleParties: activePool,
+    thresholdIgnored: Boolean(entityCtx.thresholdIgnored),
   };
 }
