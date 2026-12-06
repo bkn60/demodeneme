@@ -991,13 +991,21 @@ function setModelSettingsView(open) {
   const modelView = document.getElementById('modelSettingsView');
   if (simView) simView.classList.toggle('hidden', state.modelSettingsOpen);
   if (modelView) modelView.classList.toggle('hidden', !state.modelSettingsOpen);
-  const btn = document.getElementById('modelSettingsBtn');
-  if (btn) {
-    btn.setAttribute('aria-pressed', state.modelSettingsOpen ? 'true' : 'false');
-    btn.innerHTML = state.modelSettingsOpen ? '← Simülasyona Dön' : '⚙ Model Ayarları';
-    btn.className = state.modelSettingsOpen
-      ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-teal-700 hover:bg-teal-800 text-white border border-teal-700 transition'
-      : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-teal-50 hover:bg-teal-100 text-teal-900 border border-teal-200 transition';
+  const ON = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-white transition';
+  const OFF = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition';
+  const simBtn = document.getElementById('simulationViewBtn');
+  if (simBtn) {
+    simBtn.setAttribute('aria-pressed', state.modelSettingsOpen ? 'false' : 'true');
+    simBtn.className = state.modelSettingsOpen
+      ? `${OFF} bg-white hover:bg-indigo-50 text-indigo-900 border-indigo-200`
+      : `${ON} bg-indigo-700 hover:bg-indigo-800 border border-indigo-700`;
+  }
+  const modelBtn = document.getElementById('modelSettingsBtn');
+  if (modelBtn) {
+    modelBtn.setAttribute('aria-pressed', state.modelSettingsOpen ? 'true' : 'false');
+    modelBtn.className = state.modelSettingsOpen
+      ? `${ON} bg-teal-700 hover:bg-teal-800 border border-teal-700`
+      : `${OFF} bg-teal-50 hover:bg-teal-100 text-teal-900 border-teal-200`;
   }
   window.scrollTo({ top: 0 });
 }
@@ -1682,11 +1690,9 @@ function safeBoot() {
     updateSimStatusUI();
     document.querySelectorAll('[data-run-sim]').forEach((btn) => btn.addEventListener('click', runSimulationAndRender));
 
-    // Model Ayarları ekranı (başlıktaki düğme ve ekrandaki "Simülasyona Dön")
-    document.getElementById('modelSettingsBtn')?.addEventListener('click', () => setModelSettingsView(!state.modelSettingsOpen));
-    document.querySelectorAll('[data-model-view-close]').forEach((btn) => {
-      btn.addEventListener('click', () => setModelSettingsView(false));
-    });
+    // Ekran düğmeleri (başlıkta: Simülasyon / Model Ayarları)
+    document.getElementById('modelSettingsBtn')?.addEventListener('click', () => setModelSettingsView(true));
+    document.getElementById('simulationViewBtn')?.addEventListener('click', () => setModelSettingsView(false));
     setModelSettingsView(false);
   } catch (err) {
     console.error('Simülasyon başlatma hatası:', err);
