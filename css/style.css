@@ -105,15 +105,10 @@ input[type='range'] {
   margin: 0;
 }
 
-/* Simüle Et: ilk hesaplamadan önce sonuç alanları gizli, güncel olmayan sonuçlar soluk */
+/* Simüle Et: ilk hesaplamadan önce küçük sonuç alanları gizli (harita ve kartlar boş çerçeve olarak görünür) */
 body.sim-pending [data-sim-result],
 body.sim-pending [data-party-sim] {
   visibility: hidden;
-}
-body.sim-stale [data-sim-result],
-body.sim-stale [data-party-sim] {
-  opacity: 0.55;
-  transition: opacity 0.2s;
 }
 @keyframes simPulse {
   0%, 100% { box-shadow: 0 0 0 0 rgba(217, 119, 6, 0.55); }
