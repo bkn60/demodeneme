@@ -681,8 +681,11 @@ function voteLayerSummaryText(layer) {
     groups.length === 0
       ? 'Grup yok'
       : `${groups.length} grup: ${groups
-          .map((g) => `<span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full" style="background:${g.color}"></span>${escapeHtml(g.name)}</span>`)
-          .join(', ')}`;
+          .map(
+            (g, i, arr) =>
+              `<span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full" style="background:${g.color}"></span>${escapeHtml(g.name)}${i < arr.length - 1 ? ',' : ''}</span>`
+          )
+          .join(' ')}`;
   return `<span>Partiler arası: <strong>${blend(sp)}</strong></span>${
     groups.length > 0 ? `<span>Gruplar arası: <strong>${blend(sg)}</strong></span>` : ''
   }<span class="inline-flex flex-wrap items-center gap-1">${groupText}</span>`;
