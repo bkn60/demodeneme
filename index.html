@@ -82,14 +82,14 @@
           <p class="leading-relaxed">
             <span class="font-semibold">Yumuşak Geçiş (Kayıp-Paylaşım):</span> Düşen partiler <code class="px-1 bg-white rounded font-mono text-[11px]">hedef / baz</code> oranında geriler; bıraktıkları oy havuzu (<code class="px-1 bg-white rounded font-mono text-[11px]">Lᵢ</code>) artan partilere ulusal artış paylarıyla eklenir.
             <span class="font-semibold">Keskin Geçiş (Katsayılı):</span> Artan ve düşen tüm partiler her il ve ilçede <code class="px-1 bg-white rounded font-mono text-[11px]">hedef / baz</code> katsayısıyla çarpılır (örn. 25→50 için 2×, 20→15 için 0,75×), satır toplamı 100'e ve iller/ilçeler üst birim hedefine IPF ile dengelenir.
-            Slider (varsayılan <span class="font-semibold">50/50</span>) iki sistemin sonuçlarını karıştırır; gruplar arası/grup içi hesaplarda da uygulanır ve <span class="font-semibold">Dirichlet belirsizliği</span> bu karışım üzerinden çalıştırılır.
+            Slider (varsayılan <span class="font-semibold">50/50</span>) iki sistemin sonuçlarını karıştırır; her oy katmanında partiler arası ve gruplar arası için ayrı ayarlanır. <span class="font-semibold">Dirichlet belirsizliği</span> katmanların birleşik sonucu üzerinden çalıştırılır.
           </p>
         </div>
 
         <div class="bg-white p-3.5 rounded-xl border border-indigo-200 bg-indigo-50/20 space-y-1.5">
           <div class="font-bold text-indigo-950">2. Dirichlet Belirsizlik &amp; IPF (RAS) Dengeleme</div>
           <p class="leading-relaxed">
-            Ulusal, 81 il ve 973 ilçe bazlı belirsizlik katsayıları <span class="font-semibold">0–100</span> ölçeğinde çalışır: <span class="font-semibold">0</span> hiçbir değişim yapmaz, ara değerler <span class="font-semibold">Dirichlet</span> dağılımıyla giderek artan sürprizler üretir, <span class="font-semibold">100</span> ise tüm önsel oranları yok sayarak simpleks üzerinde tam tekdüze <code class="px-1 bg-white rounded font-mono text-[11px]">Dir(1,…,1)</code> mutlak rastgelelik uygular. <span class="font-semibold">IPF</span> aktifse 81 ilin seçmen ağırlıklı ortalaması ulusal hedefe kilitlenir.
+            Ulusal, 81 il ve 973 ilçe bazlı belirsizlik katsayıları <span class="font-semibold">0–100</span> ölçeğinde çalışır: <span class="font-semibold">0</span> hiçbir değişim yapmaz, ara değerler <span class="font-semibold">Dirichlet</span> dağılımıyla giderek artan sürprizler üretir, <span class="font-semibold">100</span> ise tüm önsel oranları yok sayarak simpleks üzerinde tam tekdüze <code class="px-1 bg-white rounded font-mono text-[11px]">Dir(1,…,1)</code> mutlak rastgelelik uygular. İl ve ilçe belirsizliği katmanların birleşik sonucuna <span class="font-semibold">iki aşamada</span> uygulanır: (1) <span class="font-semibold">ittifaklar arası</span> (ittifaklar ve ittifaksız partiler; ittifak yoksa doğrudan partiler) paylar oynatılır, (2) her ittifakın <span class="font-semibold">içinde</span> ittifak toplamı sabit kalarak partilerin paylaşımı oynatılır; böylece bir ilde şanslı çıkan ittifakın ortakları birlikte yükselir. <span class="font-semibold">IPF</span> aktifse her aşamadan sonra 81 ilin seçmen ağırlıklı ortalaması ulusal hedefe kilitlenir; ilçeler her zaman il sonucuna dengelenir.
           </p>
         </div>
 
@@ -111,6 +111,7 @@
           <div class="font-bold text-teal-950">5. Oy Dağıtım Grupları (2 Aşamalı Kayıp-Paylaşım Dağıtımı)</div>
           <p class="leading-relaxed">
             Oy Dağıtım Grupları, ittifaklardan farklı olarak <span class="font-semibold">seçim sistemini (baraj veya vekil havuzunu) değil</span>, ulusal hedeflerin 81 ile nasıl dağıtılacağını belirler. (1) Önce gruplar ve grupsuz tekil partiler arasında aynı <span class="font-semibold">Kayıp-Paylaşım Swing</span> prosedürü uygulanır: düşen gruplar <code class="px-1 bg-white rounded font-mono text-[11px]">hedef / baz</code> oranında küçülür, ilde bıraktıkları toplam oy artan gruplara ulusal artış paylarıyla eklenir (<code class="px-1 bg-white rounded font-mono text-[11px]">Gᵢ,g</code>). (2) Partiler de gruplardan bağımsız olarak tüm partiler arasında aynı prosedürle hesaplanır. (3) Son olarak her ilde ve ilçede bir grubun partilerinin oyları, grubun o bölgedeki oyuna uyacak şekilde oranlanır ve parti hedeflerine IPF ile dengelenir. Gruplar arası ve partiler arası hesap için Yumuşak ↔ Keskin oranları ayrı ayarlanır.
+                      <span class="block mt-1.5"><span class="font-semibold">Oy katmanları:</span> İstenildiği kadar katman eklenebilir. Her katmanın kendi oy grupları (diğer katmanlardan bağımsız) ve kendi geçiş oranları vardır; her katman il ve ilçelerde ayrı, belirsizliksiz hesaplanır. Katman sonuçları ağırlıklarına göre (otomatik olarak %100'e oranlanır) birleştirilir, belirsizlik ve son IPF dengelemesi bu birleşik sonuca uygulanır. İlçelerde her katman il sonucunu hedef alır.</span>
                       <span class="block mt-1.5"><span class="font-semibold">Baz / Yeni üyelik:</span> Bir parti önceki seçimde bir taban grubunda, bu seçimde başka bir grupta olabilir. 1. aşamada grubun <span class="font-semibold">bazı</span> Baz üyelerinin önceki seçim oylarından, <span class="font-semibold">hedefi</span> Yeni üyelerinin simülasyon oylarından hesaplanır; partilerin bölge oyları ise partiler arası hesaptan gelir ve grubun bölge oyuna uyacak şekilde oranlanır. Bazda bir grupta olup yenide grupsuz kalan partinin baz oyunun yarısı eski grubunda, yarısı kendi tekil grubunda sayılır; bazda grupsuz olup yenide bir gruba giren partinin baz oyu ise gruplar arası hesapta kendi başına (hedefi 0) sayılır ve oyları yeni grubunun hedefine katılır. Bir gruba eklenen pasif partinin baz oyu Diğer'den ayrılarak grubunun bazına, hedef payı (Diğer'in hedefinden, 2023 baz payı oranında) grubunun hedefine sayılır; grup içinde kendi eski coğrafyasıyla dağıtılır ve sonuçta Diğer olarak görünür. Gruba eklenmemiş pasif partiler Diğer'de kalır. Ayarlar başlıktaki <span class="font-semibold">Model Ayarları</span> ekranındadır.</span>
           </p>
         </div>
@@ -1160,110 +1161,25 @@
         </div>
       </div>
 
-      <div class="grid gap-4 lg:grid-cols-3 items-start">
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs lg:col-span-1">
-            <!-- OY DAĞITIM GEÇİŞ SİSTEMİ: PARTİLER ARASI ve GRUPLAR ARASI İÇİN AYRI YUMUŞAK ↔ KESKİN KARIŞIMI -->
-            <div class="p-3.5 rounded-xl border border-sky-200 bg-sky-50/45 space-y-2.5">
-              <div class="flex items-center gap-1.5">
-                <span class="w-2 h-2 rounded-full bg-sky-600"></span>
-                <span class="text-xs font-extrabold text-sky-950">Oy Dağıtım Geçişi (Yumuşak ↔ Keskin)</span>
-              </div>
-
-              <div class="p-2.5 rounded-lg bg-white/70 border border-sky-200 space-y-1.5" data-swing-block="party">
-                <div class="flex flex-wrap items-center justify-between gap-1.5">
-                  <div class="min-w-0">
-                    <div class="text-[11px] font-extrabold text-sky-950">Partiler arası</div>
-                    <div class="text-[9.5px] text-sky-900/70 leading-snug">Grup yokken partiler arasında ve grupların içinde, partiler arasında</div>
-                  </div>
-                  <div class="flex items-center gap-1">
-                    <button type="button" data-swing-target="party" data-swing-preset="0" class="swing-preset-btn px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-white hover:bg-sky-100 text-sky-900 border border-sky-200 transition">Yumuşak</button>
-                    <button type="button" data-swing-target="party" data-swing-preset="50" class="swing-preset-btn px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-sky-600 text-white border border-sky-600 transition shadow-xs">50/50</button>
-                    <button type="button" data-swing-target="party" data-swing-preset="100" class="swing-preset-btn px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-white hover:bg-sky-100 text-sky-900 border border-sky-200 transition">Keskin</button>
-                  </div>
-                </div>
-                <div class="flex items-center justify-between font-bold tabular-nums text-[11px]">
-                  <span id="swingSoftLabel" class="text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">Yumuşak: %50</span>
-                  <span id="swingSharpLabel" class="text-sky-900 bg-white border border-sky-200 px-2 py-0.5 rounded-md">Keskin: %50</span>
-                </div>
-                <input id="swingSharpRatioSlider" data-swing-target="party" type="range" min="0" max="100" step="1" value="50" class="w-full h-1.5 bg-sky-200 rounded-lg cursor-pointer" />
-              </div>
-
-              <div class="p-2.5 rounded-lg bg-white/70 border border-sky-200 space-y-1.5" data-swing-block="group">
-                <div class="flex flex-wrap items-center justify-between gap-1.5">
-                  <div class="min-w-0">
-                    <div class="text-[11px] font-extrabold text-sky-950">Gruplar arası</div>
-                    <div class="text-[9.5px] text-sky-900/70 leading-snug">Oy dağıtım grupları ve grupsuz partiler arasında (1. aşama); yalnızca grup varken kullanılır</div>
-                  </div>
-                  <div class="flex items-center gap-1">
-                    <button type="button" data-swing-target="group" data-swing-preset="0" class="swing-preset-btn px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-white hover:bg-sky-100 text-sky-900 border border-sky-200 transition">Yumuşak</button>
-                    <button type="button" data-swing-target="group" data-swing-preset="50" class="swing-preset-btn px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-sky-600 text-white border border-sky-600 transition shadow-xs">50/50</button>
-                    <button type="button" data-swing-target="group" data-swing-preset="100" class="swing-preset-btn px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-white hover:bg-sky-100 text-sky-900 border border-sky-200 transition">Keskin</button>
-                  </div>
-                </div>
-                <div class="flex items-center justify-between font-bold tabular-nums text-[11px]">
-                  <span id="swingSoftGroupLabel" class="text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">Yumuşak: %50</span>
-                  <span id="swingSharpGroupLabel" class="text-sky-900 bg-white border border-sky-200 px-2 py-0.5 rounded-md">Keskin: %50</span>
-                </div>
-                <input id="swingSharpRatioGroupsSlider" data-swing-target="group" type="range" min="0" max="100" step="1" value="50" class="w-full h-1.5 bg-sky-200 rounded-lg cursor-pointer" />
-              </div>
-
-              <div class="flex justify-between text-[9.5px] text-sky-900/70">
-                <span>%100 Yumuşak (Kayıp-Paylaşım)</span>
-                <span>%100 Keskin (Katsayılı)</span>
-              </div>
-
-              <p class="text-[10px] text-sky-950/80 leading-snug">
-                İllerde ve ilçelerde <strong>Yumuşak</strong> ve <strong>Keskin (hedef/baz katsayılı + IPF)</strong> sonuçları bu oranlarda birleştirilir; belirsizlik bu karışım üzerinden uygulanır.
-              </p>
-            </div>
-
+      <!-- OY KATMANLARI: her katman kendi oy grupları ve geçiş ayarlarıyla ayrı hesaplanır, sonuçlar ağırlıklarına göre birleştirilir -->
+      <div class="bg-white rounded-2xl border border-slate-200 px-4 py-3 shadow-xs space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-sky-600"></span>
+            <span class="text-xs sm:text-sm font-extrabold text-slate-900">Oy Katmanları</span>
+          </div>
+          <button id="addVoteLayerBtn" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-sky-600 hover:bg-sky-700 text-white transition shadow-xs">
+            + Katman Ekle
+          </button>
         </div>
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs lg:col-span-2">
-            <!-- OY DAĞITIM GRUPLARI (2 AŞAMALI OY MODELİ) -->
-            <div class="p-3.5 rounded-xl border border-teal-200 bg-teal-50/50 space-y-2.5">
-              <div class="flex flex-wrap items-center justify-between gap-1.5">
-                <div class="flex items-center gap-1.5">
-                  <span class="w-2 h-2 rounded-full bg-teal-600"></span>
-                  <span class="text-xs font-extrabold text-teal-950">Oy Dağıtım Grupları</span>
-                </div>
-                <div class="flex items-center gap-1">
-                  <button id="voteGroupPresetBtn" type="button" class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-white hover:bg-teal-100 text-teal-900 border border-teal-300 transition">
-                    Blok Şablonu
-                  </button>
-                  <button id="voteGroupClearBtn" type="button" class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 transition">
-                    Temizle
-                  </button>
-                </div>
-              </div>
+        <p class="text-[10.5px] text-slate-600 leading-snug">
+          Her katman birbirinden bağımsız <strong>oy dağıtım grupları</strong> ve kendi <strong>Yumuşak ↔ Keskin</strong> geçiş ayarlarıyla ayrı hesaplanır. Katman sonuçları <strong>ağırlıklarına göre</strong> (otomatik olarak %100'e oranlanır) birleştirilir; il ve ilçe <strong>belirsizliği</strong> ile son <strong>IPF</strong> dengelemesi bu birleşik sonuca, <strong>ittifaklar arası → ittifak içi</strong> olmak üzere uygulanır.
+        </p>
+        <div id="voteLayersSummary" class="flex flex-wrap gap-1"></div>
+      </div>
 
-              <p class="text-[10.5px] text-teal-900/80 leading-snug">
-                Seçim sistemini değil <strong>il oy dağıtımını</strong> etkiler. Önce grupların il oyu bulunur, sonra aynı gruptaki partiler grup toplamına göre dengelenir.
-              </p>
-              <p class="text-[10.5px] text-teal-900/80 leading-snug">
-                Her grubun iki üyeliği vardır: <strong>Baz</strong> (önceki seçimde grubun tabanı; baz oyları kullanılır) ve <strong>Yeni</strong> (bu seçimde gruptaki partiler; simülasyon oyları kullanılır). Bazda grupta olup yenide grupsuz kalan partinin baz oyu yarı yarıya eski grubu ile kendi arasında bölünür (<strong>½</strong>).
-              </p>
-
-              <!-- Yeni Grup Ekleme Satırı -->
-              <div class="flex items-center gap-1.5">
-                <input
-                  id="newVoteGroupNameInput"
-                  type="text"
-                  maxlength="28"
-                  placeholder="Yeni grup adı (örn. Milliyetçi Blok)..."
-                  class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-teal-200 bg-white text-[11px] font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500"
-                />
-                <button id="addVoteGroupBtn" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-teal-600 hover:bg-teal-700 text-white transition shrink-0 shadow-xs">
-                  + Ekle
-                </button>
-              </div>
-
-              <!-- Grup Kartları Listesi -->
-              <div id="voteGroupsListContainer" class="grid gap-2.5 sm:grid-cols-2 2xl:grid-cols-3 items-start">
-                <!-- JS ile doldurulur -->
-              </div>
-            </div>
-
-        </div>
+      <div id="voteLayersContainer" class="space-y-4">
+        <!-- JS ile doldurulur -->
       </div>
     </section>
   </main>
@@ -1282,12 +1198,12 @@
   <script src="js/presidential.js?v=11.11"></script>
   <script src="js/turkey-districts-data.js?v=11.16"></script>
   <script src="js/calc-bases-data.js?v=11.21"></script>
-  <script src="js/state.js?v=11.26"></script>
+  <script src="js/state.js?v=11.27"></script>
   <script src="js/math.js?v=11.9"></script>
-  <script src="js/engine.js?v=11.27"></script>
+  <script src="js/engine.js?v=11.28"></script>
   <script src="js/turkey-map-data.js?v=11.1"></script>
   <script src="js/map.js?v=11.11"></script>
-  <script src="js/ui.js?v=11.30"></script>
-  <script src="js/main.js?v=11.33"></script>
+  <script src="js/ui.js?v=11.31"></script>
+  <script src="js/main.js?v=11.34"></script>
 </body>
 </html>
