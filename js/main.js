@@ -1231,6 +1231,9 @@ function bindAllEvents() {
   // Oy katmanları & katmanların oy dağıtım grupları olayları
   bindVoteLayerEvents();
   document.getElementById('addVoteLayerBtn').addEventListener('click', () => addVoteLayer());
+  document.getElementById('toggleAllVoteLayersBtn').addEventListener('click', (e) => {
+    setAllVoteLayersCollapsed(e.currentTarget.getAttribute('data-collapse-all') === '1');
+  });
 
   // İttifak yönetimi olayları
   document.getElementById('alliancePreset2023Btn').addEventListener('click', applyAlliancePreset2023);

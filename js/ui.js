@@ -668,6 +668,43 @@ function renderLayerGroupCards(layer, activeParties, inactiveParties, effNatBase
     .join('');
 }
 
+// Daraltılmış katman kartları (yalnızca görünüm; sayfa açık kaldıkça hatırlanır, sonucu etkilemez)
+const collapsedVoteLayerIds = new Set();
+
+/** Kapalı kartın özet satırı: geçiş oranları ve gruplar. */
+function voteLayerSummaryText(layer) {
+  const sp = clampSwingPct(layer.swingSharpRatio);
+  const sg = clampSwingPct(layer.swingSharpRatioGroups ?? layer.swingSharpRatio);
+  const blend = (v) => (v === 0 ? '%100 Yumuşak' : v === 100 ? '%100 Keskin' : `%${100 - v} Yumuşak / %${v} Keskin`);
+  const groups = (layer.groups || []).filter((g) => (g.members || []).length > 0 || (g.baseMembers || []).length > 0);
+  const groupText =
+    groups.length === 0
+      ? 'Grup yok'
+      : `${groups.length} grup: ${groups
+          .map((g) => `<span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full" style="background:${g.color}"></span>${escapeHtml(g.name)}</span>`)
+          .join(', ')}`;
+  return `<span>Partiler arası: <strong>${blend(sp)}</strong></span>${
+    groups.length > 0 ? `<span>Gruplar arası: <strong>${blend(sg)}</strong></span>` : ''
+  }<span class="inline-flex flex-wrap items-center gap-1">${groupText}</span>`;
+}
+
+function moveVoteLayer(layerId, toIndex) {
+  const from = state.voteLayers.findIndex((l) => l.id === layerId);
+  if (from < 0) return;
+  const to = Math.max(0, Math.min(state.voteLayers.length - 1, toIndex));
+  if (to === from) return;
+  const [layer] = state.voteLayers.splice(from, 1);
+  state.voteLayers.splice(to, 0, layer);
+  // Sıra sonucu değiştirmez (birleşim ağırlıklıdır): yalnızca kartlar yeniden çizilir
+  renderVoteGroupsUI();
+}
+
+function setAllVoteLayersCollapsed(collapsed) {
+  collapsedVoteLayerIds.clear();
+  if (collapsed) for (const l of state.voteLayers || []) collapsedVoteLayerIds.add(l.id);
+  renderVoteGroupsUI();
+}
+
 /** Model Ayarları: oy katmanı kartları (alt alta). Her kartta ad, ağırlık, geçiş ayarları ve oy grupları. */
 function renderVoteGroupsUI() {
   const container = document.getElementById('voteLayersContainer');
@@ -693,17 +730,44 @@ function renderVoteGroupsUI() {
       .join('');
   }
 
+  // Görünümden kalkmış katmanların daraltma kaydını temizle
+  for (const id of [...collapsedVoteLayerIds]) if (!layers.some((l) => l.id === id)) collapsedVoteLayerIds.delete(id);
+  const toggleAllBtn = document.getElementById('toggleAllVoteLayersBtn');
+  if (toggleAllBtn) {
+    const allCollapsed = layers.every((l) => collapsedVoteLayerIds.has(l.id));
+    toggleAllBtn.textContent = allCollapsed ? 'Tümünü aç' : 'Tümünü daralt';
+    toggleAllBtn.setAttribute('data-collapse-all', allCollapsed ? '0' : '1');
+  }
+
+  const moveBtnCls =
+    'w-6 h-6 rounded-md flex items-center justify-center text-[11px] font-bold border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 transition disabled:opacity-30 disabled:cursor-not-allowed';
+
   container.innerHTML = layers
     .map((layer, i) => {
       const accent = VOTE_GROUP_COLORS[i % VOTE_GROUP_COLORS.length];
       const weightVal = Number.isFinite(Number(layer.weight)) ? Number(layer.weight) : 0;
       const sharePct = layer.share * 100;
+      const collapsed = collapsedVoteLayerIds.has(layer.id);
       return `
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden" data-layer-card="${layer.id}">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden transition" data-layer-card="${layer.id}" data-layer-index="${i}">
           <div class="h-1" style="background:${accent}"></div>
-          <div class="p-4 space-y-3">
+          <div class="${collapsed ? 'px-4 py-2.5 space-y-1.5' : 'p-4 space-y-3'}">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-2 min-w-0 flex-1">
+                <span
+                  draggable="true"
+                  data-vl-drag="${layer.id}"
+                  class="cursor-grab active:cursor-grabbing select-none text-slate-400 hover:text-slate-700 text-base leading-none px-0.5"
+                  title="Sürükleyerek sırasını değiştir"
+                  aria-hidden="true"
+                >⠿</span>
+                <button
+                  type="button"
+                  data-vl-collapse="${layer.id}"
+                  class="w-6 h-6 rounded-md flex items-center justify-center text-[11px] font-bold text-slate-600 hover:bg-slate-100 transition shrink-0"
+                  title="${collapsed ? 'Katmanı aç' : 'Katmanı daralt'}"
+                  aria-expanded="${collapsed ? 'false' : 'true'}"
+                >${collapsed ? '▸' : '▾'}</button>
                 <span class="text-[10px] font-extrabold uppercase tracking-wide text-slate-400 shrink-0">Katman ${i + 1}</span>
                 <input
                   type="text"
@@ -731,6 +795,10 @@ function renderVoteGroupsUI() {
                 <span class="px-1.5 py-0.5 rounded-md text-[10.5px] font-extrabold tabular-nums border ${
                   sharePct > 0.05 ? 'bg-sky-50 text-sky-900 border-sky-200' : 'bg-slate-50 text-slate-400 border-slate-200'
                 }" title="Ağırlıklar otomatik olarak %100'e oranlanır">Sonuca etkisi: %${sharePct.toFixed(1)}</span>
+                <span class="inline-flex items-center gap-0.5">
+                  <button type="button" data-vl-move="${layer.id}" data-vl-move-to="${i - 1}" class="${moveBtnCls}" title="Yukarı taşı" aria-label="Yukarı taşı" ${i === 0 ? 'disabled' : ''}>↑</button>
+                  <button type="button" data-vl-move="${layer.id}" data-vl-move-to="${i + 1}" class="${moveBtnCls}" title="Aşağı taşı" aria-label="Aşağı taşı" ${i === layers.length - 1 ? 'disabled' : ''}>↓</button>
+                </span>
                 <button type="button" data-vl-duplicate="${layer.id}" class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 transition" title="Bu katmanın kopyasını ekle">Kopyala</button>
                 ${
                   multi
@@ -740,7 +808,12 @@ function renderVoteGroupsUI() {
               </div>
             </div>
 
-            <div class="grid gap-3 lg:grid-cols-3 items-start">
+            ${
+              collapsed
+                ? `<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-slate-600 pl-1">${voteLayerSummaryText(layer)}</div>`
+                : ''
+            }
+            <div class="grid gap-3 lg:grid-cols-3 items-start ${collapsed ? 'hidden' : ''}">
               <div class="p-3 rounded-xl border border-sky-200 bg-sky-50/45 space-y-2 lg:col-span-1">
                 <div class="flex items-center gap-1.5">
                   <span class="w-2 h-2 rounded-full bg-sky-600"></span>
@@ -896,7 +969,7 @@ function bindVoteLayerEvents() {
 
   container.addEventListener('click', (e) => {
     const el = e.target.closest(
-      '[data-vg-toggle],[data-vg-copy-base],[data-vg-delete],[data-vl-swing-preset],[data-vl-preset],[data-vl-clear],[data-vl-addgroup],[data-vl-duplicate],[data-vl-delete]'
+      '[data-vg-toggle],[data-vg-copy-base],[data-vg-delete],[data-vl-swing-preset],[data-vl-preset],[data-vl-clear],[data-vl-addgroup],[data-vl-duplicate],[data-vl-delete],[data-vl-collapse],[data-vl-move]'
     );
     if (!el || !container.contains(el)) return;
     if (el.hasAttribute('data-vg-toggle')) {
@@ -931,7 +1004,73 @@ function bindVoteLayerEvents() {
       addVoteLayer(el.getAttribute('data-vl-duplicate'));
     } else if (el.hasAttribute('data-vl-delete')) {
       deleteVoteLayer(el.getAttribute('data-vl-delete'));
+    } else if (el.hasAttribute('data-vl-collapse')) {
+      const id = el.getAttribute('data-vl-collapse');
+      if (collapsedVoteLayerIds.has(id)) collapsedVoteLayerIds.delete(id);
+      else collapsedVoteLayerIds.add(id);
+      renderVoteGroupsUI();
+    } else if (el.hasAttribute('data-vl-move')) {
+      moveVoteLayer(el.getAttribute('data-vl-move'), Number(el.getAttribute('data-vl-move-to')));
     }
+  });
+
+  // Sürükle-bırak: ⠿ tutamacından tutulan kart, bırakıldığı kartın üstüne / altına taşınır
+  let dragLayerId = null;
+  const clearDropMarks = () => {
+    container.querySelectorAll('[data-layer-card]').forEach((c) => {
+      c.style.boxShadow = '';
+      c.style.opacity = '';
+    });
+  };
+  const dropPos = (card, e) => {
+    const r = card.getBoundingClientRect();
+    return e.clientY < r.top + r.height / 2 ? 'before' : 'after';
+  };
+  container.addEventListener('dragstart', (e) => {
+    const handle = e.target.closest && e.target.closest('[data-vl-drag]');
+    if (!handle) return;
+    dragLayerId = handle.getAttribute('data-vl-drag');
+    const card = handle.closest('[data-layer-card]');
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', dragLayerId);
+      if (card && e.dataTransfer.setDragImage) e.dataTransfer.setDragImage(card, 24, 24);
+    }
+    if (card) card.style.opacity = '0.5';
+  });
+  container.addEventListener('dragover', (e) => {
+    if (!dragLayerId) return;
+    const card = e.target.closest && e.target.closest('[data-layer-card]');
+    if (!card) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    container.querySelectorAll('[data-layer-card]').forEach((c) => {
+      if (c !== card) c.style.boxShadow = '';
+    });
+    if (card.getAttribute('data-layer-card') !== dragLayerId) {
+      card.style.boxShadow = dropPos(card, e) === 'before' ? '0 -3px 0 0 #0284C7' : '0 3px 0 0 #0284C7';
+    }
+  });
+  container.addEventListener('drop', (e) => {
+    if (!dragLayerId) return;
+    const card = e.target.closest && e.target.closest('[data-layer-card]');
+    e.preventDefault();
+    const srcId = dragLayerId;
+    dragLayerId = null;
+    clearDropMarks();
+    if (!card) return;
+    const targetId = card.getAttribute('data-layer-card');
+    if (targetId === srcId) return;
+    const from = state.voteLayers.findIndex((l) => l.id === srcId);
+    let to = state.voteLayers.findIndex((l) => l.id === targetId);
+    if (from < 0 || to < 0) return;
+    if (dropPos(card, e) === 'after') to += 1;
+    if (from < to) to -= 1;
+    moveVoteLayer(srcId, to);
+  });
+  container.addEventListener('dragend', () => {
+    dragLayerId = null;
+    clearDropMarks();
   });
 
   // Kaydırıcı sürüklenirken kartlar yeniden çizilmez; bırakınca (change) ayarlar güncellenir
