@@ -1168,9 +1168,14 @@
             <span class="w-2 h-2 rounded-full bg-sky-600"></span>
             <span class="text-xs sm:text-sm font-extrabold text-slate-900">Oy Katmanları</span>
           </div>
-          <button id="addVoteLayerBtn" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-sky-600 hover:bg-sky-700 text-white transition shadow-xs">
-            + Katman Ekle
-          </button>
+          <div class="flex items-center gap-1.5">
+            <button id="toggleAllVoteLayersBtn" type="button" data-collapse-all="1" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 transition">
+              Tümünü daralt
+            </button>
+            <button id="addVoteLayerBtn" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-sky-600 hover:bg-sky-700 text-white transition shadow-xs">
+              + Katman Ekle
+            </button>
+          </div>
         </div>
         <p class="text-[10.5px] text-slate-600 leading-snug">
           Her katman birbirinden bağımsız <strong>oy dağıtım grupları</strong> ve kendi <strong>Yumuşak ↔ Keskin</strong> geçiş ayarlarıyla ayrı hesaplanır. Katman sonuçları <strong>ağırlıklarına göre</strong> (otomatik olarak %100'e oranlanır) birleştirilir; il ve ilçe <strong>belirsizliği</strong> ile son <strong>IPF</strong> dengelemesi bu birleşik sonuca, <strong>ittifaklar arası → ittifak içi</strong> olmak üzere uygulanır.
@@ -1203,7 +1208,7 @@
   <script src="js/engine.js?v=11.28"></script>
   <script src="js/turkey-map-data.js?v=11.1"></script>
   <script src="js/map.js?v=11.11"></script>
-  <script src="js/ui.js?v=11.32"></script>
-  <script src="js/main.js?v=11.34"></script>
+  <script src="js/ui.js?v=11.33"></script>
+  <script src="js/main.js?v=11.35"></script>
 </body>
 </html>
