@@ -2020,6 +2020,271 @@ function applyVoteClusterStage(regionsList, clCtx, gBlended, groupUpperBase, gro
   };
 }
 
+/*************************************************************************
+ * GRUP BAZLARININ İL / İLÇE DAĞITIMI (CB TARZI)
+ * Birden fazla gruba bölünen bir partinin bölge baz oyu düz oranla değil, Cumhurbaşkanlığı
+ * dağıtımındaki mantıkla (ana birim + baş parti katsayıları) kümelere, kümenin içinde bölmelere,
+ * bölmenin içinde gruplara dağıtılır. Kümesiz gruplar bu dağıtımda tek bir küme sayılır.
+ * - Ana birim: partinin baz payı olan birimler içinden (partinin ittifakı + parti) / birim toplamı
+ *   + parti / birim toplamı puanı en yüksek olan.
+ * - Diğer birimin baş partisi: birimdeki en büyük parti ya da ittifak (ittifaksa ittifakın birimdeki
+ *   en büyük partisi); dağıtılan partinin kendisi olamaz.
+ * - Pay: a = k_baş × w, b = k_parti × (100 − w), pay = 100·a / (a + b); k = bölge oyu / ülke oyu.
+ *   Ana birimde kalan = 100 − diğerleri (en az w_ana / 10).
+ * Sonra bölgelerin grup bazları üst toplama (il → ülke, ilçe → il) IPF ile dengelenir; yalnızca
+ * bölünen partilerin girdiği gruplar dengelemeye girer, diğer grupların bazı değişmez.
+ *************************************************************************/
+function buildVoteBaseTree(allGroups, clustersInput, natBase, alliances) {
+  const W = {};
+  for (const g of allGroups) {
+    for (const [pid, w] of Object.entries(g.baseWeights || {})) {
+      if (w > 1e-12) (W[pid] = W[pid] || {})[g.id] = w;
+    }
+  }
+  const splitPids = Object.keys(W).filter((pid) => Object.keys(W[pid]).length > 1);
+  if (splitPids.length === 0) return null;
+
+  // Yapı: kümeler (kümesizler tek küme) → bölmeler → gruplar
+  const gIds = new Set(allGroups.map((g) => g.id));
+  const used = new Set();
+  const clusters = [];
+  for (const c of (Array.isArray(clustersInput) ? clustersInput : []).slice(0, MAX_VOTE_CLUSTERS)) {
+    const gids = [...new Set(c.groupIds || [])].filter((gid) => gIds.has(gid) && !used.has(gid));
+    for (const gid of gids) used.add(gid);
+    if (gids.length === 0) continue;
+    const secs = getVoteClusterSections(c).map((s) => ({ id: s.id, groupIds: [] }));
+    const byId = Object.fromEntries(secs.map((s) => [s.id, s]));
+    for (const gid of gids) (byId[c.groupSection && c.groupSection[gid]] || secs[0]).groupIds.push(gid);
+    clusters.push({ id: c.id, groupIds: gids, sections: secs.filter((s) => s.groupIds.length > 0) });
+  }
+  const rest = allGroups.map((g) => g.id).filter((gid) => !used.has(gid));
+  if (rest.length > 0) clusters.push({ id: '__free', groupIds: rest, sections: [{ id: '__free_s', groupIds: rest }] });
+
+  // Ülke geneli birim bileşimi (parti → birimdeki baz oyu)
+  const compOf = (groupIds) => {
+    const comp = {};
+    for (const gid of groupIds) {
+      for (const pid of Object.keys(W)) {
+        const w = W[pid][gid];
+        if (w) comp[pid] = (comp[pid] || 0) + w * (Number(natBase[pid]) || 0);
+      }
+    }
+    return comp;
+  };
+  const partyAlliance = {};
+  for (const all of alliances || []) {
+    const mem = (all.members || []).filter((m) => m !== 'diger' && PARTY_MAP[m]);
+    for (const m of mem) if (!partyAlliance[m]) partyAlliance[m] = mem;
+  }
+
+  // Bir seviyede parti p için birimlerin planı: ağırlık (birim içi %), ana birim, baş partiler
+  const planLevel = (pid, units) => {
+    const items = units.map((u) => ({ u, w: u.groupIds.reduce((a, gid) => a + (W[pid][gid] || 0), 0) }));
+    const tot = items.reduce((a, x) => a + x.w, 0);
+    const live = items.filter((x) => x.w > 1e-12);
+    if (tot <= 1e-12 || live.length === 0) return null;
+    for (const x of live) x.w = (x.w / tot) * 100;
+    const ally = partyAlliance[pid] || [pid];
+    let home = null;
+    let best = -Infinity;
+    for (const x of live) {
+      const comp = compOf(x.u.groupIds);
+      x.comp = comp;
+      const T = Object.values(comp).reduce((a, v) => a + v, 0);
+      const allyVotes = [...new Set([...ally, pid])].reduce((a, q) => a + (comp[q] || 0), 0);
+      const score = T > 1e-12 ? (allyVotes + (comp[pid] || 0)) / T : 0;
+      if (score > best + 1e-12 || (Math.abs(score - best) <= 1e-12 && home && x.w > home.w)) {
+        best = score;
+        home = x;
+      }
+    }
+    for (const x of live) {
+      if (x === home) continue;
+      // Birimdeki varlıklar: ittifaklar (üyelerin toplamı) ve ittifaksız partiler
+      const comp = x.comp;
+      const ents = [];
+      const seen = new Set();
+      for (const q of Object.keys(comp)) {
+        if (seen.has(q)) continue;
+        const mem = partyAlliance[q];
+        if (mem) {
+          const inUnit = mem.filter((m) => (comp[m] || 0) > 0);
+          for (const m of mem) seen.add(m);
+          ents.push({ v: inUnit.reduce((a, m) => a + comp[m], 0), members: inUnit });
+        } else {
+          seen.add(q);
+          ents.push({ v: comp[q] || 0, members: [q] });
+        }
+      }
+      ents.sort((a, b) => b.v - a.v);
+      x.head = null;
+      for (const e of ents) {
+        const cand = e.members.filter((m) => m !== pid && (comp[m] || 0) > 0).sort((a, b) => comp[b] - comp[a]);
+        if (cand.length > 0) {
+          x.head = cand[0];
+          break;
+        }
+      }
+    }
+    return { items: live, home };
+  };
+
+  const plans = {};
+  for (const pid of splitPids) {
+    const top = planLevel(pid, clusters);
+    if (!top) continue;
+    for (const xc of top.items) {
+      const secPlan = planLevel(pid, xc.u.sections);
+      xc.sub = secPlan;
+      if (!secPlan) continue;
+      for (const xs of secPlan.items) xs.sub = planLevel(pid, xs.u.groupIds.map((gid) => ({ id: gid, groupIds: [gid] })));
+    }
+    plans[pid] = top;
+  }
+  const affected = new Set();
+  for (const pid of splitPids) for (const gid of Object.keys(W[pid])) affected.add(gid);
+  return { W, splitPids, plans, clusters, affected: [...affected], groupIds: allGroups.map((g) => g.id) };
+}
+
+/** Bir seviyede birimlere düşen paylar (toplam 100). */
+function voteBaseLevelShares(plan, kOf, pid) {
+  const out = new Map();
+  if (!plan) return out;
+  const { items, home } = plan;
+  if (items.length === 1) {
+    out.set(items[0], 100);
+    return out;
+  }
+  const kp = kOf(pid);
+  let outSum = 0;
+  const raw = new Map();
+  for (const x of items) {
+    if (x === home) continue;
+    let v = x.w;
+    if (x.head) {
+      const a = kOf(x.head) * x.w;
+      const b = kp * (100 - x.w);
+      v = a + b > 1e-12 ? (a / (a + b)) * 100 : x.w;
+    }
+    raw.set(x, v);
+    outSum += v;
+  }
+  const minHome = home.w / 10;
+  const rem = 100 - outSum;
+  if (rem < minHome - 1e-12) {
+    out.set(home, minHome);
+    const budget = Math.max(0, 100 - minHome);
+    for (const [x, v] of raw) out.set(x, outSum > 1e-12 ? v * (budget / outSum) : 0);
+  } else {
+    out.set(home, Math.max(0, rem));
+    for (const [x, v] of raw) out.set(x, v);
+  }
+  return out;
+}
+
+/** Bir bölgenin grup bazları (dengeleme öncesi): bölünmeyen partiler düz oranla, bölünenler CB tarzı. */
+function computeVoteBaseTreeRegion(tree, regionBase, natBase) {
+  const out = Object.fromEntries(tree.groupIds.map((gid) => [gid, 0]));
+  const kOf = (pid) => {
+    const n = Number(natBase[pid]) || 0;
+    return n > 1e-9 ? (Number(regionBase[pid]) || 0) / n : 1;
+  };
+  const split = new Set(tree.splitPids);
+  for (const pid of Object.keys(tree.W)) {
+    const V = Number(regionBase[pid]) || 0;
+    if (V <= 0) continue;
+    const plan = tree.plans[pid];
+    if (!split.has(pid) || !plan) {
+      for (const [gid, w] of Object.entries(tree.W[pid])) out[gid] += w * V;
+      continue;
+    }
+    for (const [xc, sc] of voteBaseLevelShares(plan, kOf, pid)) {
+      if (sc <= 0) continue;
+      for (const [xs, ss] of voteBaseLevelShares(xc.sub, kOf, pid)) {
+        if (ss <= 0) continue;
+        for (const [xg, sg] of voteBaseLevelShares(xs.sub, kOf, pid)) {
+          out[xg.u.id] += V * (sc / 100) * (ss / 100) * (sg / 100);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Bölgelerin grup bazlarını (CB tarzı) hesaplar ve etkilenen grupları üst toplama (targets: üst
+ * bölgedeki grup bazları) bölge oy ağırlıklı IPF ile dengeler. Satır toplamı (bölgenin etkilenen
+ * gruplardaki toplam bazı) korunur.
+ */
+function computeDynamicGroupBases(tree, regionsList, getRegionBase, natBase, targets, maxIter = 60, tol = 1e-4) {
+  const byRegion = {};
+  for (const rg of regionsList) byRegion[rg.id] = computeVoteBaseTreeRegion(tree, getRegionBase(rg) || {}, natBase);
+  const aff = tree.affected;
+  const wOf = (rg) => Math.max(0, Number(rg.votes) || 0);
+  const totW = regionsList.reduce((a, rg) => a + wOf(rg), 0);
+  if (totW <= 0 || aff.length < 2) return byRegion;
+  const rowTot = {};
+  let rowWeighted = 0;
+  for (const rg of regionsList) {
+    rowTot[rg.id] = aff.reduce((a, gid) => a + byRegion[rg.id][gid], 0);
+    rowWeighted += wOf(rg) * rowTot[rg.id];
+  }
+  const tSum = aff.reduce((a, gid) => a + Math.max(0, Number(targets[gid]) || 0), 0);
+  if (tSum <= 1e-12) return byRegion;
+  const tgt = Object.fromEntries(aff.map((gid) => [gid, (Math.max(0, Number(targets[gid]) || 0) / tSum) * (rowWeighted / totW)]));
+  for (let it = 0; it < maxIter; it++) {
+    let err = 0;
+    for (const gid of aff) {
+      let s = 0;
+      for (const rg of regionsList) s += wOf(rg) * byRegion[rg.id][gid];
+      s /= totW;
+      if (s <= 1e-12) continue;
+      err = Math.max(err, Math.abs(s - tgt[gid]));
+      const f = tgt[gid] / s;
+      for (const rg of regionsList) byRegion[rg.id][gid] *= f;
+    }
+    for (const rg of regionsList) {
+      const s = aff.reduce((a, gid) => a + byRegion[rg.id][gid], 0);
+      if (s <= 1e-12) continue;
+      const f = rowTot[rg.id] / s;
+      for (const gid of aff) byRegion[rg.id][gid] *= f;
+    }
+    if (err < tol) break;
+  }
+  return byRegion;
+}
+
+/**
+ * Katman kartı haritası için illerin grup bazları (hesap bazı ya da 2023): simülasyondaki gibi
+ * düz oran + bölünen partiler için CB tarzı dağıtım ve ülke geneline dengeleme.
+ * Dönüş: { groups: [{ id, name, color, isCustom }], byProv: { il: { grup: % } } }.
+ */
+function computeLayerProvinceGroupBases(layer, mode = 'calc') {
+  const run = () => {
+    const activeParties = typeof getActiveParties === 'function' ? getActiveParties() : PARTIES;
+    const ids = activeParties.map((p) => p.id);
+    const natBase = computeEffectiveNationalBase(ids);
+    const ctx = buildVoteGroups(layer.groups || [], natBase, activeParties, natBase);
+    const gbOf = {};
+    for (const prov of PROVINCES) {
+      gbOf[prov.id] = computeGroupRegionBase(prov.base, computeEffectiveRegionBase(prov.base, ids), ctx.inactiveBaseIds, ctx.inactiveBaseFrac);
+    }
+    const byProv = {};
+    for (const prov of PROVINCES) {
+      byProv[prov.id] = Object.fromEntries(ctx.allGroups.map((g) => [g.id, sumWeighted(g.baseWeights, (pid) => gbOf[prov.id][pid] || 0)]));
+    }
+    const tree = buildVoteBaseTree(ctx.allGroups, layer.clusters, ctx.groupNationalBase, state.alliances);
+    if (tree) {
+      const targets = Object.fromEntries(ctx.allGroups.map((g) => [g.id, g.base]));
+      const dyn = computeDynamicGroupBases(tree, PROVINCES, (prov) => gbOf[prov.id], ctx.groupNationalBase, targets);
+      for (const prov of PROVINCES) Object.assign(byProv[prov.id], dyn[prov.id]);
+    }
+    const nat = Object.fromEntries(ctx.allGroups.map((g) => [g.id, g.base]));
+    return { groups: ctx.allGroups.map((g) => ({ id: g.id, name: g.name, color: g.color, isCustom: g.isCustom })), byProv, nat, dynamic: Boolean(tree) };
+  };
+  return mode === 'calc' ? withCalcProvinceBases(run) : run();
+}
+
 /**
  * Oy Dağıtım Grupları (baz / yeni üyelikli):
  * - Her grubun iki üye listesi vardır: baseMembers (önceki seçim) ve members (bu seçim).
@@ -2569,7 +2834,22 @@ function voteGroupMemberBaseOf(memberParty, memberShare, key, baseObj) {
 function applyDisplayBases2023(sim) {
   const ids = sim.activePartyIds || getActivePartyIds();
   // Katmanların gruba atanmış pasif partileri farklı olabilir: grup bazları her girdinin kendi listesiyle
-  const rerank = (res, eb, rawBase = null) => {
+  // CB tarzı dağıtılan grup bazlarının 2023 karşılığı (katman ağacı başına önbellek)
+  const dyn2023Cache = new Map();
+  const dyn2023For = (tree, inact, frac) => {
+    if (!dyn2023Cache.has(tree)) {
+      const natG = inact && inact.length ? computeGroupNationalBase(ids, inact, frac) : computeEffectiveNationalBase(ids);
+      const targets = {};
+      for (const [pid, ws] of Object.entries(tree.W)) for (const [gid, w] of Object.entries(ws)) targets[gid] = (targets[gid] || 0) + w * (natG[pid] || 0);
+      const getBase = (prov) => {
+        const eb = computeEffectiveRegionBase(prov.base, ids);
+        return inact && inact.length ? computeGroupRegionBase(prov.base, eb, inact, frac) : eb;
+      };
+      dyn2023Cache.set(tree, computeDynamicGroupBases(tree, PROVINCES, getBase, natG, targets));
+    }
+    return dyn2023Cache.get(tree);
+  };
+  const rerank = (res, eb, rawBase = null, provId = null) => {
     res.effBaseCalc = res.effBase;
     res.effBase = eb;
     for (const item of res.ranked || []) {
@@ -2598,6 +2878,10 @@ function applyDisplayBases2023(sim) {
       const bw = g.baseWeights || stat?.baseWeights || Object.fromEntries(members.map((pid) => [pid, 1]));
       const ebG = ebGFor(g.inactIds || stat?.inactIds || [], g.inactFrac || stat?.inactFrac || null);
       g.basePct = sumWeighted(bw, (pid) => ebG[pid] || 0);
+      if (provId !== null && g.baseTree && g.dynGroupIds) {
+        const row = dyn2023For(g.baseTree, g.inactIds || [], g.inactFrac || null)[provId] || {};
+        g.basePct = g.dynGroupIds.reduce((a, gid) => a + (row[gid] || 0), 0);
+      }
       g.diffPct = g.simPct - g.basePct;
       if (g.memberBase) for (const pid of members) g.memberBase[pid] = voteGroupMemberBaseOf(g.memberParty || stat?.memberParty, g.memberShare || stat?.memberShare, pid, ebG);
     }
@@ -2629,7 +2913,7 @@ function applyDisplayBases2023(sim) {
   for (const prov of PROVINCES) {
     const res = sim.provinceResults[prov.id];
     if (!res) continue;
-    rerank(res, computeEffectiveRegionBase(prov.base, ids), prov.base);
+    rerank(res, computeEffectiveRegionBase(prov.base, ids), prov.base, prov.id);
     baseWinnersCount[res.baseWinnerId] = (baseWinnersCount[res.baseWinnerId] || 0) + 1;
     if (res.flipped) flippedProvinces.push(prov.id);
 
@@ -2843,8 +3127,9 @@ function computeDistrictLayer(lr, env) {
 
   const groupProvBase = {};
   const groupProvTarget = {};
+  const provDyn = voteGroupCtx.baseTree && lr.groupBaseByProv ? lr.groupBaseByProv[provId] : null;
   for (const g of allGroups) {
-    groupProvBase[g.id] = sumWeighted(g.baseWeights, (pid) => provGroupBase[pid]);
+    groupProvBase[g.id] = provDyn ? provDyn[g.id] || 0 : sumWeighted(g.baseWeights, (pid) => provGroupBase[pid]);
     groupProvTarget[g.id] = g.members.reduce((acc, pid) => acc + (provSimG[pid] || 0), 0);
   }
 
@@ -2858,6 +3143,17 @@ function computeDistrictLayer(lr, env) {
     }
     out.groupBaseByDist[dist.id] = gBase;
     groupMemberBaseByDist[dist.id] = gMemBase;
+  }
+  // Bölünen partilerin ilçe bazları CB tarzı dağıtılır ve ilin grup bazlarına dengelenir
+  if (voteGroupCtx.baseTree) {
+    const dyn = computeDynamicGroupBases(
+      voteGroupCtx.baseTree,
+      districts,
+      (dist) => distGroupBaseById[dist.id],
+      voteGroupCtx.groupNationalBase,
+      groupProvBase
+    );
+    for (const dist of districts) Object.assign(out.groupBaseByDist[dist.id], dyn[dist.id]);
   }
 
   // AŞAMA 1: Gruplar arası Yumuşak + Keskin Mashup (il grup sonuçlarına IPF ile dengeli)
@@ -3368,6 +3664,13 @@ function computeProvinceLayer(layer, env) {
       groupMemberBaseByProv[prov.id] = gMemBase;
       groupInternalDropByProv[prov.id] = {};
     }
+    // Bölünen partilerin il bazları CB tarzı dağıtılır ve ülke geneli grup bazlarına dengelenir
+    const baseTree = buildVoteBaseTree(allGroups, layer.clusters, voteGroupCtx.groupNationalBase, state.alliances);
+    voteGroupCtx.baseTree = baseTree;
+    if (baseTree) {
+      const dyn = computeDynamicGroupBases(baseTree, PROVINCES, (prov) => provGroupBaseById[prov.id], voteGroupCtx.groupNationalBase, groupBaseNational);
+      for (const prov of PROVINCES) Object.assign(groupBaseByProv[prov.id], dyn[prov.id]);
+    }
 
     // AŞAMA 1: Gruplar arası Yumuşak + Keskin Mashup (IPF ile ulusal grup hedeflerine dengeli)
     const gBlended = computeBlendedRegionalSwing(
@@ -3576,6 +3879,8 @@ function buildLayerProvinceGroupBreakdown(lr, provId) {
             return {
               id: sec.id,
               isSection: true,
+              baseTree: ctx.baseTree || null,
+              dynGroupIds: sec.groupIds,
               clusterId: c.id,
               clusterName: c.name,
               layerId: lr.layerId,
@@ -3602,6 +3907,8 @@ function buildLayerProvinceGroupBreakdown(lr, provId) {
       out.push({
         id: c.id,
         isCluster: true,
+        baseTree: ctx.baseTree || null,
+        dynGroupIds: c.groupIds,
         layerId: lr.layerId,
         layerName: lr.layerName,
         layerShare: lr.share,
@@ -3645,6 +3952,8 @@ function buildLayerProvinceGroupBreakdown(lr, provId) {
     }
     out.push({
       id: g.id,
+      baseTree: ctx.baseTree || null,
+      dynGroupIds: [g.id],
       layerId: lr.layerId,
       layerName: lr.layerName,
       layerShare: lr.share,

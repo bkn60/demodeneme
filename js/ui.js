@@ -1048,7 +1048,8 @@ function renderVoteGroupsUI() {
                 : ''
             }
             <div class="grid gap-3 lg:grid-cols-3 items-start ${collapsed ? 'hidden' : ''}">
-              <div class="p-3 rounded-xl border border-sky-200 bg-sky-50/45 space-y-2 lg:col-span-1">
+              <div class="space-y-3 lg:col-span-1 min-w-0">
+              <div class="p-3 rounded-xl border border-sky-200 bg-sky-50/45 space-y-2">
                 <div class="flex items-center gap-1.5">
                   <span class="w-2 h-2 rounded-full bg-sky-600"></span>
                   <span class="text-xs font-extrabold text-sky-950">Oy Geçişi (Yumuşak ↔ Keskin)</span>
@@ -1061,6 +1062,8 @@ function renderVoteGroupsUI() {
                   <span>%100 Yumuşak (Kayıp-Paylaşım)</span>
                   <span>%100 Keskin (Katsayılı)</span>
                 </div>
+              </div>
+              ${collapsed ? '' : renderVoteLayerMapBox(layer)}
               </div>
 
               <div class="p-3 rounded-xl border border-teal-200 bg-teal-50/50 space-y-2.5 lg:col-span-2">
@@ -1106,6 +1109,181 @@ function renderVoteGroupsUI() {
       `;
     })
     .join('');
+  mountVoteLayerMaps();
+}
+
+/*************************************************************************
+ * KATMAN KARTI · İL BAZLARI HARİTASI
+ * Açık katman kartında seçilen kümenin / bölmenin / grubun il bazları (Hesap ya da 2023, kart
+ * anahtarına göre) renk tonuyla gösterilir. Harita şablonu bir kez kurulur, kartlara kopyalanır.
+ *************************************************************************/
+const voteLayerMapSel = new Map();
+let voteLayerMapTemplate = null;
+let voteLayerMapCache = new Map();
+
+/** Katmanın haritada seçilebilen birimleri: kümeler, bölmeler (birden fazlaysa), gruplar. */
+function voteLayerMapUnits(layer) {
+  const groups = (layer.groups || []).filter((g) => (g.baseMembers || g.members || []).length > 0 || (g.members || []).length > 0);
+  const gIds = new Set(groups.map((g) => g.id));
+  const units = [];
+  for (const c of layer.clusters || []) {
+    const gids = (c.groupIds || []).filter((gid) => gIds.has(gid));
+    if (gids.length === 0) continue;
+    units.push({ key: `c:${c.id}`, label: `Küme · ${c.name}`, color: c.color, groupIds: gids });
+    const secs = getVoteClusterSections(c);
+    if (secs.length > 1) {
+      for (const sec of secs) {
+        const sg = gids.filter((gid) => voteGroupSectionId(c, gid) === sec.id);
+        if (sg.length > 0) units.push({ key: `s:${sec.id}`, label: `Bölme · ${c.name} / ${sec.name}`, color: c.color, groupIds: sg });
+      }
+    }
+  }
+  for (const g of groups) units.push({ key: `g:${g.id}`, label: `Grup · ${g.name}`, color: g.color, groupIds: [g.id] });
+  return units;
+}
+
+function renderVoteLayerMapBox(layer) {
+  const units = voteLayerMapUnits(layer);
+  if (units.length === 0) return '';
+  let sel = voteLayerMapSel.get(layer.id);
+  if (!units.some((u) => u.key === sel)) sel = units[0].key;
+  voteLayerMapSel.set(layer.id, sel);
+  return `
+    <div class="p-3 rounded-xl border border-teal-200 bg-white/80 space-y-1.5" data-vl-mapbox="${layer.id}">
+      <div class="flex items-center justify-between gap-1.5">
+        <span class="text-xs font-extrabold text-teal-950">İl Bazları Haritası</span>
+        <span class="text-[9.5px] font-bold text-slate-500">${voteGroupBaseViewCard === 'calc' ? 'Hesap bazı' : '2023 bazı'}</span>
+      </div>
+      <select data-vl-mapsel="${layer.id}" aria-label="Haritada gösterilecek birim" class="w-full px-1.5 py-1 rounded-md border border-slate-200 bg-white text-[10.5px] font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-teal-500">
+        ${units.map((u) => `<option value="${escapeHtml(u.key)}" ${u.key === sel ? 'selected' : ''}>${escapeHtml(u.label)}</option>`).join('')}
+      </select>
+      <div data-vl-map="${layer.id}" class="w-full aspect-[22/10] rounded-lg bg-slate-50 border border-slate-200 overflow-hidden"></div>
+      <div data-vl-maplegend="${layer.id}" class="flex items-center justify-between gap-1 text-[9.5px] font-semibold text-slate-600 tabular-nums"></div>
+      <div data-vl-mapinfo="${layer.id}" class="text-[9.5px] text-slate-500 leading-snug min-h-[1.2em]">İlin üzerine gelin.</div>
+    </div>`;
+}
+
+function getVoteLayerMapTemplate() {
+  if (voteLayerMapTemplate) return voteLayerMapTemplate;
+  if (typeof TURKEY_SVG_PROVINCES === 'undefined') return null;
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', typeof TURKEY_SVG_VIEWBOX === 'string' ? TURKEY_SVG_VIEWBOX : '-15 -15 1470 660');
+  svg.setAttribute('class', 'w-full h-full block');
+  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  for (const [pid, obj] of Object.entries(TURKEY_SVG_PROVINCES)) {
+    if (!obj || !obj.d) continue;
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', obj.d);
+    path.setAttribute('data-prov', pid);
+    path.setAttribute('stroke', '#ffffff');
+    path.setAttribute('stroke-width', '1.2');
+    path.setAttribute('fill', '#e2e8f0');
+    svg.appendChild(path);
+  }
+  voteLayerMapTemplate = svg;
+  return svg;
+}
+
+/** Katmanın il grup bazları (önbellekli: katman yapısı, aktif partiler, ittifaklar, katılım, baz görünümü). */
+function getVoteLayerMapBases(layer) {
+  const mode = voteGroupBaseViewCard;
+  const key = JSON.stringify([
+    mode,
+    layer.groups,
+    layer.clusters,
+    getActivePartyIds(),
+    state.alliances,
+    state.turnoutParty,
+    state.turnoutNonVoters,
+  ]);
+  const hit = voteLayerMapCache.get(layer.id);
+  if (hit && hit.key === key) return hit.data;
+  const data = computeLayerProvinceGroupBases(layer, mode);
+  voteLayerMapCache.set(layer.id, { key, data });
+  return data;
+}
+
+function mountVoteLayerMaps() {
+  for (const id of [...voteLayerMapCache.keys()]) if (!(state.voteLayers || []).some((l) => l.id === id)) voteLayerMapCache.delete(id);
+  for (const host of document.querySelectorAll('[data-vl-map]')) {
+    const layer = getVoteLayerById(host.getAttribute('data-vl-map'));
+    const tpl = getVoteLayerMapTemplate();
+    if (!layer || !tpl) continue;
+    const svg = tpl.cloneNode(true);
+    host.replaceChildren(svg);
+    updateVoteLayerMap(layer);
+  }
+}
+
+function updateVoteLayerMap(layer) {
+  const host = document.querySelector(`[data-vl-map="${layer.id}"]`);
+  if (!host || !host.firstChild) return;
+  const units = voteLayerMapUnits(layer);
+  const unit = units.find((u) => u.key === voteLayerMapSel.get(layer.id)) || units[0];
+  if (!unit) return;
+  let data;
+  try {
+    data = getVoteLayerMapBases(layer);
+  } catch (err) {
+    console.error(err);
+    return;
+  }
+  const vals = {};
+  let mn = Infinity;
+  let mx = -Infinity;
+  for (const prov of PROVINCES) {
+    const row = data.byProv[prov.id] || {};
+    const v = unit.groupIds.reduce((a, gid) => a + (row[gid] || 0), 0);
+    vals[prov.id] = v;
+    mn = Math.min(mn, v);
+    mx = Math.max(mx, v);
+  }
+  const nat = unit.groupIds.reduce((a, gid) => a + ((data.nat && data.nat[gid]) || 0), 0);
+  const span = mx - mn > 1e-9 ? mx - mn : 1;
+  for (const path of host.querySelectorAll('path[data-prov]')) {
+    const pid = Number(path.getAttribute('data-prov'));
+    const v = vals[pid];
+    if (v === undefined) continue;
+    path.setAttribute('fill', unit.color || '#0f766e');
+    path.setAttribute('fill-opacity', (0.08 + 0.92 * ((v - mn) / span)).toFixed(3));
+    path.setAttribute('data-val', v.toFixed(1));
+  }
+  const legend = document.querySelector(`[data-vl-maplegend="${layer.id}"]`);
+  if (legend) {
+    legend.innerHTML = `<span>%${mn.toFixed(1)}</span>
+      <span class="flex-1 h-1.5 mx-1.5 rounded-full" style="background:linear-gradient(90deg, ${unit.color}14, ${unit.color})"></span>
+      <span>%${mx.toFixed(1)}</span>
+      <span class="ml-2 text-slate-500">Türkiye %${nat.toFixed(1)}</span>`;
+  }
+}
+
+/** Harita olayları: birim seçimi ve il üzerine gelince değer. */
+function bindVoteLayerMapEvents(container) {
+  container.addEventListener('change', (e) => {
+    const el = e.target;
+    if (!el.matches || !el.matches('[data-vl-mapsel]')) return;
+    const layer = getVoteLayerById(el.getAttribute('data-vl-mapsel'));
+    if (!layer) return;
+    voteLayerMapSel.set(layer.id, el.value);
+    updateVoteLayerMap(layer);
+  });
+  container.addEventListener('mouseover', (e) => {
+    const path = e.target.closest && e.target.closest('[data-vl-map] path[data-prov]');
+    if (!path) return;
+    const host = path.closest('[data-vl-map]');
+    const lid = host.getAttribute('data-vl-map');
+    const info = document.querySelector(`[data-vl-mapinfo="${lid}"]`);
+    const prov = PROVINCE_MAP[Number(path.getAttribute('data-prov'))];
+    if (info && prov) info.innerHTML = `<strong class="text-slate-800">${escapeHtml(prov.name)}</strong>: %${path.getAttribute('data-val') || '0.0'}`;
+    for (const p of host.querySelectorAll('path[stroke="#0f172a"]')) {
+      p.setAttribute('stroke', '#ffffff');
+      p.setAttribute('stroke-width', '1.2');
+    }
+    path.setAttribute('stroke', '#0f172a');
+    path.setAttribute('stroke-width', '2.4');
+    path.parentNode.appendChild(path);
+  });
 }
 
 function addVoteLayer(sourceLayerId = null) {
@@ -1481,6 +1659,7 @@ function bindVoteLayerEvents() {
   container.dataset.bound = '1';
   const lidOf = (el) => el.getAttribute('data-layer-id');
   const swingKey = voteSwingKey;
+  bindVoteLayerMapEvents(container);
 
   container.addEventListener('click', (e) => {
     const el = e.target.closest(
