@@ -100,11 +100,11 @@ function buildPartyControlsOnce() {
               title="${escapeHtml(p.short)} rengini değiştir"
               aria-label="${escapeHtml(p.short)} rengini değiştir"
             />
-            <span class="text-xs font-extrabold text-slate-900 truncate" title="${escapeHtml(p.name)}">${escapeHtml(p.short)}</span>
+            <span class="text-xs font-extrabold text-slate-900 shrink-0 max-w-[5.5rem] truncate" title="${escapeHtml(p.name)}">${escapeHtml(p.short)}</span>
             <span data-party-badge="${p.id}" class="text-[9.5px] font-bold px-1.5 py-0.5 rounded-md hidden"></span>
           </div>
           <div class="flex items-center gap-1 shrink-0 tabular-nums">
-            <span data-party-base-lbl="${p.id}" class="text-[10px] text-slate-400 hidden sm:inline">Baz: %${bVal.toFixed(1)}</span>
+            <span data-party-base-lbl="${p.id}" class="text-[10px] text-slate-400 hidden sm:inline lg:hidden 2xl:inline">Baz: %${bVal.toFixed(1)}</span>
             <input
               type="number"
               min="0"
@@ -204,6 +204,8 @@ function updatePartyControlsUI(activeInputPartyId = null) {
     }
     if (baseEl) {
       baseEl.textContent = `Baz: %${(effNatBase[p.id] ?? p.base).toFixed(1)}`;
+      // Dar sol panelde (lg–2xl) baz etiketi gizlenir: değer giriş kutusunun ipucunda da görünür
+      if (numEl && p.id !== 'diger') numEl.title = `2023 bazı: %${(effNatBase[p.id] ?? p.base).toFixed(1)}`;
     }
     if (simEl) {
       const w = sim.weightedNational[p.id] || 0;
@@ -217,18 +219,18 @@ function updatePartyControlsUI(activeInputPartyId = null) {
         if (inactiveCnt > 0) {
           bEl.classList.remove('hidden');
           bEl.textContent = `+${inactiveCnt} Pasif`;
-          bEl.className = 'text-[9.5px] font-bold px-1.5 py-0.5 rounded-md bg-slate-200/80 text-slate-600 border border-slate-300';
+          bEl.className = 'whitespace-nowrap text-[9.5px] font-bold px-1.5 py-0.5 rounded-md bg-slate-200/80 text-slate-600 border border-slate-300';
         } else {
           bEl.classList.add('hidden');
         }
       } else if (state.thresholdEnabled && !eligibleSet.has(p.id)) {
         bEl.classList.remove('hidden');
         bEl.textContent = 'Baraj Altı';
-        bEl.className = 'text-[9.5px] font-bold px-1.5 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200';
+        bEl.className = 'whitespace-nowrap text-[9.5px] font-bold px-1.5 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200';
       } else if (allObj) {
         bEl.classList.remove('hidden');
         bEl.textContent = allObj.name;
-        bEl.className = 'text-[9.5px] font-bold px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-200 max-w-[100px] truncate';
+        bEl.className = 'whitespace-nowrap text-[9.5px] font-bold px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-200 max-w-[100px] truncate';
       } else {
         bEl.classList.add('hidden');
       }
@@ -277,7 +279,7 @@ function buildTurnoutControlsOnce() {
         <span class="inline-flex items-center gap-0.5 tabular-nums shrink-0">
           <span class="text-slate-400">%</span>
           <input type="number" min="0" max="100" step="1" inputmode="decimal" data-turnout-party="${pid}" value="100"
-            class="w-14 px-1 py-0.5 text-right text-xs font-bold text-slate-900 bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-cyan-600" />
+            class="w-12 px-1 py-0.5 text-right text-xs font-bold text-slate-900 bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-cyan-600" />
         </span>
       </label>`;
     })
