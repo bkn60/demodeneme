@@ -513,7 +513,7 @@ function renderLayerGroupCards(layer, activeParties, inactiveParties, effNatBase
     const list = getVoteGroupSideList(grp, side);
     const g = ctxById[grp.id];
     const half = new Set(g ? g.halfBaseMembers || [] : []);
-    const restWhere = inactive ? "Diğer'de" : 'tekil grupta';
+    const restWhere = inactive && side === 'base' ? "Diğer'de" : 'tekil grupta';
     return partyList
       .map((p) => {
         const inThis = list.includes(p.id);
@@ -564,7 +564,9 @@ function renderLayerGroupCards(layer, activeParties, inactiveParties, effNatBase
               }"
               title="${
                 inactive && inThis
-                  ? `${escapeHtml(p.name)} (Pasif): 2023 oyu Diğer'den ayrılıp bu grubun bazına sayılır; bu seçimde hedefi yoktur. Çıkarmak için tıklayın.`
+                  ? side === 'base'
+                    ? `${escapeHtml(p.name)} (Pasif): 2023 oyu Diğer'den ayrılıp bu grubun bazına sayılır; bu seçimde hedefi yoktur. Çıkarmak için tıklayın.`
+                    : `${escapeHtml(p.name)} (Pasif): şu an hesaba katılmaz; aktifleştirildiğinde bu grubun yeni üyesi olur. Çıkarmak için tıklayın.`
                   : isHalf
                   ? 'Yenide (kısmen) grupsuz: baz oyunun bir kısmı kendi tekil grubunda sayılır. Çıkarmak için tıklayın.'
                   : inThis
@@ -590,8 +592,8 @@ function renderLayerGroupCards(layer, activeParties, inactiveParties, effNatBase
     .map((grp) => {
       const g = ctxById[grp.id];
       const inactiveMembers = getVoteGroupSideList(grp, 'base').filter((m) => !isPartyActive(m) && PARTY_MAP[m]);
-      const activeBase = getVoteGroupSideList(grp, 'base').filter((m) => isPartyActive(m));
-      const activeNew = (grp.members || []).filter((m) => isPartyActive(m));
+      const activeBase = getVoteGroupSideList(grp, 'base').filter((m) => PARTY_MAP[m]);
+      const activeNew = (grp.members || []).filter((m) => PARTY_MAP[m]);
       const basePct = g ? g.base : 0;
       const simPct = g ? g.target : 0;
       const diffPct = simPct - basePct;
@@ -611,32 +613,47 @@ function renderLayerGroupCards(layer, activeParties, inactiveParties, effNatBase
             (m) => activeNew.includes(m) && getVoteGroupUiShare(grp, 'base', m) === getVoteGroupUiShare(grp, 'new', m)
           ));
 
-      // Baz tarafındaki pasif partiler ve eklenebilecek pasif partiler
-      const baseInactiveList = inactiveParties.filter((p) => getVoteGroupSideList(grp, 'base').includes(p.id));
-      const inactivePillsHtml = baseInactiveList.length ? sidePills(grp, 'base', baseInactiveList, true) : '';
-      const availableInactive = inactiveParties.filter((p) => !getVoteGroupSideList(grp, 'base').includes(p.id));
-      const inactiveSelectHtml =
-        availableInactive.length > 0
-          ? `<select
+      // Pasif partiler: Baz'da 2023 oyu grubun bazına sayılır; Yeni'de yalnızca üyelik kaydıdır (aktifleşince geçerli olur)
+      const inactiveSideList = (side) => inactiveParties.filter((p) => getVoteGroupSideList(grp, side).includes(p.id));
+      const baseInactiveList = inactiveSideList('base');
+      const newInactiveList = inactiveSideList('new');
+      const inactivePillsFor = (side) => {
+        const list = side === 'base' ? baseInactiveList : newInactiveList;
+        return list.length ? sidePills(grp, side, list, true) : '';
+      };
+      const inactiveSelectFor = (side) => {
+        const avail = inactiveParties.filter((p) => !getVoteGroupSideList(grp, side).includes(p.id));
+        if (avail.length === 0) return '';
+        return `<select
                data-vg-add-inactive="${grp.id}"
                data-layer-id="${lid}"
+               data-vg-side="${side}"
                class="w-full min-w-0 px-2 py-0.5 rounded-md border border-dashed border-slate-300 bg-slate-50 text-[10px] font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-teal-500"
-               title="Pasif partinin 2023 oyunu bu grubun bazına ekle (bu seçimde hedefi yoktur)"
+               title="${
+                 side === 'base'
+                   ? 'Pasif partinin 2023 oyunu bu grubun bazına ekle (bu seçimde hedefi yoktur)'
+                   : 'Pasif partiyi bu grubun yeni üyesi olarak kaydet (pasifken hesaba katılmaz; aktifleştirildiğinde geçerli olur)'
+               }"
              >
-               <option value="">+ Pasif parti (baz) ekle (${availableInactive.length})...</option>
-               ${availableInactive
+               <option value="">+ Pasif parti (${side === 'base' ? 'baz' : 'yeni'}) ekle (${avail.length})...</option>
+               ${avail
                  .map((p) => {
-                   const otherGrp = groups.find((o) => o.id !== grp.id && getVoteGroupSideList(o, 'base').includes(p.id));
+                   const otherGrp = groups.find((o) => o.id !== grp.id && getVoteGroupSideList(o, side).includes(p.id));
                    return `<option value="${p.id}">${escapeHtml(p.short)} — ${escapeHtml(p.name)}${otherGrp ? ` (${escapeHtml(otherGrp.name)})` : ''}</option>`;
                  })
                  .join('')}
-             </select>`
-          : '';
+             </select>`;
+      };
 
       const notes = [];
       if (baseInactiveList.length > 0) {
         notes.push(
-          `Pasif <strong>${baseInactiveList.map((p) => escapeHtml(p.short)).join(', ')}</strong>: 2023 oyu Diğer'den ayrılıp bu grubun bazına sayılır; bu seçimde hedefi yoktur (Diğer'in yeni oyunu gruplara vermek için Diğer'i bölün).`
+          `Pasif <strong>${baseInactiveList.map((p) => escapeHtml(p.short)).join(', ')}</strong> (baz): 2023 oyu Diğer'den ayrılıp bu grubun bazına sayılır; bu seçimde hedefi yoktur (Diğer'in yeni oyunu gruplara vermek için Diğer'i bölün).`
+        );
+      }
+      if (newInactiveList.length > 0) {
+        notes.push(
+          `Pasif <strong>${newInactiveList.map((p) => escapeHtml(p.short)).join(', ')}</strong> (yeni): pasifken hesaba katılmaz; aktifleştirildiğinde bu grubun yeni üyesi olur.`
         );
       }
       // Bölünmüş üyeler: taraf başına pay toplamı ve tekil grupta kalan pay
@@ -731,8 +748,8 @@ function renderLayerGroupCards(layer, activeParties, inactiveParties, effNatBase
               <span class="text-[9.5px] font-extrabold uppercase tracking-wide text-slate-500">Baz · önceki seçim</span>
               <span class="text-[9.5px] tabular-nums text-slate-400">%${basePct.toFixed(1)}</span>
             </div>
-            <div class="flex flex-wrap gap-1">${sidePills(grp, 'base')}${inactivePillsHtml}</div>
-            ${inactiveSelectHtml}
+            <div class="flex flex-wrap gap-1">${sidePills(grp, 'base')}${inactivePillsFor('base')}</div>
+            ${inactiveSelectFor('base')}
           </div>
           <div class="space-y-1">
             <div class="flex items-center justify-between gap-1">
@@ -746,7 +763,8 @@ function renderLayerGroupCards(layer, activeParties, inactiveParties, effNatBase
                 <span class="text-[9.5px] tabular-nums text-teal-700">%${simPct.toFixed(1)}</span>
               </span>
             </div>
-            <div class="flex flex-wrap gap-1">${sidePills(grp, 'new')}</div>
+            <div class="flex flex-wrap gap-1">${sidePills(grp, 'new')}${inactivePillsFor('new')}</div>
+            ${inactiveSelectFor('new')}
           </div>
           ${notesHtml}
         </div>
@@ -1023,17 +1041,12 @@ function togglePartyInVoteGroup(layerId, groupId, partyId, side = 'both') {
   if (!targetGrp) return;
   ensureVoteGroupBaseMembers(layer);
 
-  if (!isPartyActive(partyId)) side = 'base';
   const fields = side === 'base' ? ['baseMembers'] : side === 'new' ? ['members'] : ['members', 'baseMembers'];
   const sideOf = (f) => (f === 'baseMembers' ? 'base' : 'new');
   const alreadyIn = fields.some((f) => targetGrp[f].includes(partyId));
 
   // Bölerek üyelik: parti diğer gruplarda kalır, bu gruba boşta kalan payla (yoksa en büyük payın yarısıyla) eklenir
-  if (!isPartyActive(partyId)) {
-    // Pasif partinin yeni üyeliği yoktur (eski kayıtlardaki yeni üyelikler temizlenir)
-    for (const g of layer.groups) g.members = g.members.filter((m) => m !== partyId);
-  }
-  if (!alreadyIn && side !== 'both' && splitVoteLayerIds.has(layerId) && (isPartyActive(partyId) || side === 'base')) {
+  if (!alreadyIn && side !== 'both' && splitVoteLayerIds.has(layerId)) {
     const f = fields[0];
     const sd = sideOf(f);
     const sp = getPartySideSplit(layer, sd, partyId);
@@ -1099,7 +1112,7 @@ function copyVoteGroupBaseToNew(layerId, groupId) {
   const targetGrp = layer.groups.find((g) => g.id === groupId);
   if (!targetGrp) return;
   ensureVoteGroupBaseMembers(layer);
-  const base = targetGrp.baseMembers.filter((m) => isPartyActive(m));
+  const base = [...targetGrp.baseMembers];
   // Bazda tam (%100) üye olan partiler diğer grupların yeni üyeliğinden çıkar; bölünmüşler orada kalır
   const full = base.filter((m) => getVoteGroupUiShare(targetGrp, 'base', m) >= 100);
   for (const g of layer.groups) {
@@ -1283,7 +1296,7 @@ function bindVoteLayerEvents() {
     } else if (el.matches('[data-vg-share]')) {
       setPartyShareInVoteGroup(lidOf(el), el.getAttribute('data-vg-share'), el.getAttribute('data-party-id'), el.getAttribute('data-vg-side'), el.value);
     } else if (el.matches('[data-vg-add-inactive]')) {
-      if (el.value) togglePartyInVoteGroup(lidOf(el), el.getAttribute('data-vg-add-inactive'), el.value, 'base');
+      if (el.value) togglePartyInVoteGroup(lidOf(el), el.getAttribute('data-vg-add-inactive'), el.value, el.getAttribute('data-vg-side') || 'base');
     }
   });
 
