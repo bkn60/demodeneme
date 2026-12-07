@@ -2386,6 +2386,11 @@ function applyDisplayBases2023(sim) {
       return ebGCache.get(key);
     };
     for (const g of res.voteGroupBreakdown || []) {
+      // Hesapta kullanılan baz değerleri ayrıca saklanır (gösterimde seçilebilir)
+      if (g.basePctCalc === undefined) {
+        g.basePctCalc = g.basePct;
+        g.memberBaseCalc = g.memberBase ? { ...g.memberBase } : null;
+      }
       const stat = (sim.voteGroupStats || []).find((x) => x.id === g.id && x.layerId === g.layerId);
       const members = g.members || stat?.members || [];
       const bw = g.baseWeights || stat?.baseWeights || Object.fromEntries(members.map((pid) => [pid, 1]));
@@ -2406,6 +2411,10 @@ function applyDisplayBases2023(sim) {
     if (!natGCache.has(key))
       natGCache.set(key, inact.length ? computeGroupNationalBase(ids, inact, g.inactFrac || null) : sim.effectiveNationalBase);
     const natG = natGCache.get(key);
+    if (g.baseCalc === undefined) {
+      g.baseCalc = g.base;
+      g.memberBaseCalc = g.memberBase;
+    }
     g.base = g.baseWeights
       ? sumWeighted(g.baseWeights, (pid) => natG[pid] || 0)
       : (g.members || []).reduce((a, pid) => a + (natG[pid] || 0), 0);
@@ -2453,6 +2462,37 @@ function applyDisplayBases2023(sim) {
     rerank(reg, unit.baseVotes);
     delete reg.effBase;
     delete reg.effBaseCalc;
+  }
+}
+
+// Canlı gösterimler için il hesap bazları önbelleği (katılım ayarlarına göre)
+let calcProvinceBaseCache = null;
+
+/**
+ * fn'i illerin hesap bazlarıyla (simülasyonun kullandığı il verileri + katılım düzeltmesi) çalıştırır;
+ * bitince 2023 bazları geri yüklenir. Grup kartlarındaki "hesap bazı" gösterimi için.
+ */
+function withCalcProvinceBases(fn) {
+  const settings = getTurnoutSettings();
+  const key = JSON.stringify(settings);
+  if (!calcProvinceBaseCache || calcProvinceBaseCache.key !== key) {
+    calcProvinceBaseCache = { key, prov: computeTurnoutAdjustedData(settings).prov };
+  }
+  const saved = [];
+  for (const pr of PROVINCES) {
+    const a = calcProvinceBaseCache.prov[pr.id];
+    if (!a) continue;
+    saved.push([pr, pr.base, pr.votes]);
+    pr.base = a.base;
+    pr.votes = a.votes;
+  }
+  try {
+    return fn();
+  } finally {
+    for (const [obj, base, votes] of saved) {
+      obj.base = base;
+      obj.votes = votes;
+    }
   }
 }
 

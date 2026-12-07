@@ -406,6 +406,51 @@ function getVoteGroupSideList(grp, side) {
   return side === 'base' ? (Array.isArray(grp.baseMembers) ? grp.baseMembers : grp.members || []) : grp.members || [];
 }
 
+// Grup baz gösterimi: 'calc' = hesapta kullanılan baz (varsayılan), '2023' = 2023 sonuçları.
+// Model Ayarları kartları ve il paneli dökümü için ayrı seçilir (yalnızca gösterim; sonucu değiştirmez).
+let voteGroupBaseViewCard = 'calc';
+let voteGroupBaseViewPanel = 'calc';
+
+/** "Baz: Hesap | 2023" seçici (target: 'card' | 'panel'). */
+function renderVoteGroupBaseViewToggle(target, value) {
+  const btn = (v, label, title) => `<button
+      type="button"
+      data-vg-baseview="${target}"
+      data-value="${v}"
+      aria-pressed="${value === v ? 'true' : 'false'}"
+      class="px-1.5 py-0.5 text-[10px] font-bold transition ${
+        value === v ? 'bg-teal-700 text-white' : 'bg-white text-slate-600 hover:bg-slate-100'
+      }"
+      title="${title}"
+    >${label}</button>`;
+  return `<span class="inline-flex items-center gap-1 text-[10px] font-bold text-slate-500">
+      Baz:
+      <span class="inline-flex rounded-md border border-slate-300 overflow-hidden">${btn(
+        'calc',
+        'Hesap',
+        'Grup bazlarını hesaplamada kullanılan veriyle göster (yeni il/ilçe verileri + katılım ayarları)'
+      )}${btn('2023', '2023', 'Grup bazlarını 2023 seçim sonuçlarıyla göster')}</span>
+    </span>`;
+}
+
+let voteGroupBaseViewBound = false;
+function bindVoteGroupBaseViewToggles() {
+  if (voteGroupBaseViewBound) return;
+  voteGroupBaseViewBound = true;
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest && e.target.closest('[data-vg-baseview]');
+    if (!el) return;
+    const v = el.getAttribute('data-value') === '2023' ? '2023' : 'calc';
+    if (el.getAttribute('data-vg-baseview') === 'card') {
+      voteGroupBaseViewCard = v;
+      renderVoteGroupsUI();
+    } else {
+      voteGroupBaseViewPanel = v;
+      if (typeof renderProvinceDetail === 'function') renderProvinceDetail();
+    }
+  });
+}
+
 /** Bölerek üyelik modu açık katmanlar (yalnızca arayüz tercihi; sonucu değiştirmez). */
 const splitVoteLayerIds = new Set();
 
@@ -493,7 +538,7 @@ function updateSwingBlendUI() {
 }
 
 /** Bir katmanın oy grubu kartları. */
-function renderLayerGroupCards(layer, activeParties, inactiveParties, effNatBase, natSim) {
+function renderLayerGroupCards(layer, activeParties, inactiveParties, effNatBase, natSim, baseView = 'calc') {
   const groups = layer.groups || [];
   if (groups.length === 0) {
     return `
@@ -504,7 +549,12 @@ function renderLayerGroupCards(layer, activeParties, inactiveParties, effNatBase
   }
   const lid = layer.id;
   // Canlı ayarlarla grup bazı/hedefi (simülasyon oyları = son hesaplamanın ülke sonucu)
-  const ctx = buildVoteGroups(groups, natSim, activeParties, effNatBase);
+  // Hesap bazı görünümünde ulusal grup bazları illerin hesap bazlarıyla hesaplanır
+  const ctx =
+    baseView === 'calc'
+      ? withCalcProvinceBases(() => buildVoteGroups(groups, natSim, activeParties, effNatBase))
+      : buildVoteGroups(groups, natSim, activeParties, effNatBase);
+  const baseTag = `<span class="text-[8.5px] font-bold text-slate-400">${baseView === 'calc' ? 'hesap' : '2023'}</span>`;
   const ctxById = Object.fromEntries(ctx.allGroups.map((g) => [g.id, g]));
 
   const splitOn = splitVoteLayerIds.has(lid);
@@ -731,7 +781,9 @@ function renderLayerGroupCards(layer, activeParties, inactiveParties, effNatBase
               />
             </div>
             <div class="flex items-center gap-1 shrink-0">
-              <span class="px-1.5 py-0.5 rounded text-[10px] font-bold border tabular-nums ${badgeCls}" title="Grup bazı (baz üyeleri) → simülasyon (yeni üyeleri)">${badgeText}</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-bold border tabular-nums ${badgeCls}" title="Grup bazı (baz üyeleri; ${
+                baseView === 'calc' ? 'hesapta kullanılan veri' : '2023 sonuçları'
+              }) → simülasyon (yeni üyeleri)">${badgeText}</span>
               <button
                 type="button"
                 data-vg-delete="${grp.id}"
@@ -746,7 +798,7 @@ function renderLayerGroupCards(layer, activeParties, inactiveParties, effNatBase
           <div class="space-y-1">
             <div class="flex items-center justify-between gap-1">
               <span class="text-[9.5px] font-extrabold uppercase tracking-wide text-slate-500">Baz · önceki seçim</span>
-              <span class="text-[9.5px] tabular-nums text-slate-400">%${basePct.toFixed(1)}</span>
+              <span class="text-[9.5px] tabular-nums text-slate-400">${baseTag} %${basePct.toFixed(1)}</span>
             </div>
             <div class="flex flex-wrap gap-1">${sidePills(grp, 'base')}${inactivePillsFor('base')}</div>
             ${inactiveSelectFor('base')}
@@ -824,8 +876,13 @@ function renderVoteGroupsUI() {
   const activeParties = getActiveParties();
   const inactiveParties = getInactiveParties();
   const sim = state.sim;
-  const effNatBase = (sim && sim.effectiveNationalBase) || computeEffectiveNationalBase();
+  const baseView = voteGroupBaseViewCard;
+  const effNatBase2023 = (sim && sim.effectiveNationalBase) || computeEffectiveNationalBase();
+  const effNatBase = baseView === 'calc' ? withCalcProvinceBases(() => computeEffectiveNationalBase()) : effNatBase2023;
   const natSim = (sim && sim.weightedNational) || effNatBase;
+  bindVoteGroupBaseViewToggles();
+  const baseCtl = document.getElementById('voteGroupBaseViewCtl');
+  if (baseCtl) baseCtl.innerHTML = renderVoteGroupBaseViewToggle('card', baseView);
   const multi = layers.length > 1;
 
   const summary = document.getElementById('voteLayersSummary');
@@ -968,7 +1025,7 @@ function renderVoteGroupsUI() {
                   <button type="button" data-vl-addgroup="${layer.id}" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-teal-600 hover:bg-teal-700 text-white transition shrink-0 shadow-xs">+ Ekle</button>
                 </div>
                 <div class="grid gap-2.5 sm:grid-cols-2 2xl:grid-cols-3 items-start">
-                  ${renderLayerGroupCards(layer, activeParties, inactiveParties, effNatBase, natSim)}
+                  ${renderLayerGroupCards(layer, activeParties, inactiveParties, effNatBase, natSim, baseView)}
                 </div>
               </div>
             </div>
@@ -4279,10 +4336,16 @@ function renderProvinceProof(res, selReg = null) {
       byLayer.get(k).push(vg);
     }
     const layerKeys = [...byLayer.keys()].sort((a, b) => layerOrder.indexOf(a) - layerOrder.indexOf(b));
+    const useCalc = voteGroupBaseViewPanel === 'calc';
     const vgRowsHtmlFor = (list) => list
       .slice()
       .sort((a, b) => b.simPct - a.simPct)
-      .map((vg) => {
+      .map((vg0) => {
+        // Seçilen baz görünümü: hesapta kullanılan baz ya da 2023
+        const vg =
+          useCalc && vg0.basePctCalc !== undefined
+            ? { ...vg0, basePct: vg0.basePctCalc, diffPct: vg0.simPct - vg0.basePctCalc, memberBase: vg0.memberBaseCalc || vg0.memberBase }
+            : vg0;
         const gSign = vg.diffPct > 0.005 ? '+' : '';
         const gDiffCls =
           vg.diffPct > 0.005 ? 'text-emerald-700' : vg.diffPct < -0.005 ? 'text-rose-700' : 'text-slate-500';
@@ -4342,8 +4405,9 @@ function renderProvinceProof(res, selReg = null) {
       <div class="p-3 rounded-xl bg-teal-50/60 border border-teal-200 shadow-xs">
         <div class="font-bold text-teal-950 mb-1 flex items-center justify-between gap-1">
           <span>Oy Grupları · 2 Aşamalı İl Dağıtımı${multiLayer ? ' (katman sonuçları, belirsizlik öncesi)' : ''}</span>
-          <span class="text-[10px] font-semibold text-teal-800">Grup → Parti</span>
+          <span class="text-[10px] font-semibold text-teal-800 shrink-0">Grup → Parti</span>
         </div>
+        <div class="mb-1">${renderVoteGroupBaseViewToggle('panel', voteGroupBaseViewPanel)}</div>
         ${vgSectionsHtml}
       </div>
     `);
