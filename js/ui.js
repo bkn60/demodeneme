@@ -242,36 +242,6 @@ function updatePartyControlsUI(activeInputPartyId = null) {
   renderAlliancesUI();
 }
 
-function updateSwingBlendUI() {
-  const clamp = (v) => Math.max(0, Math.min(100, Math.round(Number(v) ?? 50)));
-  const vals = {
-    party: clamp(state.swingSharpRatio),
-    group: clamp(state.swingSharpRatioGroups ?? state.swingSharpRatio),
-  };
-  const ids = {
-    party: ['swingSharpRatioSlider', 'swingSoftLabel', 'swingSharpLabel'],
-    group: ['swingSharpRatioGroupsSlider', 'swingSoftGroupLabel', 'swingSharpGroupLabel'],
-  };
-  for (const target of ['party', 'group']) {
-    const sharp = vals[target];
-    const [sliderId, softId, sharpId] = ids[target];
-    const slider = document.getElementById(sliderId);
-    if (slider) slider.value = sharp;
-    const softLbl = document.getElementById(softId);
-    if (softLbl) softLbl.textContent = `Yumuşak: %${100 - sharp}`;
-    const sharpLbl = document.getElementById(sharpId);
-    if (sharpLbl) sharpLbl.textContent = `Keskin: %${sharp}`;
-  }
-
-  document.querySelectorAll('.swing-preset-btn').forEach((btn) => {
-    const target = btn.getAttribute('data-swing-target') === 'group' ? 'group' : 'party';
-    const active = Number(btn.getAttribute('data-swing-preset')) === vals[target];
-    btn.className = active
-      ? 'swing-preset-btn px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-sky-600 text-white border border-sky-600 transition shadow-xs'
-      : 'swing-preset-btn px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-white hover:bg-sky-100 text-sky-900 border border-sky-200 transition';
-  });
-}
-
 function formatUncertaintyLabel(val) {
   const n = Math.max(0, Math.min(100, Math.round(Number(val) || 0)));
   if (n === 0) return '0 · Sabit';
@@ -406,7 +376,7 @@ function updateUncertaintyUI() {
     ? `Stokastik (#${state.drawCount || 1} · Tohum: ${state.simSeed})`
     : 'Deterministik (Belirsizlik: 0/100)';
   const ipfText = sim.ipfApplied
-    ? sim.hasMultiMemberVoteGroup
+    ? sim.hasMultiMemberVoteGroup || sim.ipfStage2Iterations > 0
       ? `IPF (2 Aşama): ${sim.ipfStage1Iterations}+${sim.ipfStage2Iterations} adım (maks hata %${sim.ipfMaxErrPct.toFixed(3)})`
       : `IPF: ${sim.ipfIterations} adım (maks hata %${sim.ipfMaxErrPct.toFixed(3)})`
     : 'IPF: Kapalı';
@@ -419,9 +389,14 @@ function updateUncertaintyUI() {
 /*************************************************************************
  * 9B. OY DAĞITIM GRUPLARI ARAYÜZÜ (EKLE / SİL / PARTİ ATA / ŞABLON)
  *************************************************************************/
-function ensureVoteGroupBaseMembers() {
-  for (const g of state.voteGroups) {
-    if (!Array.isArray(g.baseMembers)) g.baseMembers = [...(g.members || [])];
+function getVoteLayerById(layerId) {
+  return (state.voteLayers || []).find((l) => l.id === layerId) || null;
+}
+
+function ensureVoteGroupBaseMembers(layer) {
+  for (const g of layer.groups || []) {
+    if (!Array.isArray(g.members)) g.members = [];
+    if (!Array.isArray(g.baseMembers)) g.baseMembers = [...g.members];
   }
 }
 
@@ -429,25 +404,69 @@ function getVoteGroupSideList(grp, side) {
   return side === 'base' ? (Array.isArray(grp.baseMembers) ? grp.baseMembers : grp.members || []) : grp.members || [];
 }
 
-function renderVoteGroupsUI() {
-  const container = document.getElementById('voteGroupsListContainer');
-  if (!container || !state.sim) return;
+/** Bir katmanın Yumuşak ↔ Keskin kaydırıcıları (Partiler arası / Gruplar arası). */
+function renderLayerSwingBlock(layer, target) {
+  const key = target === 'group' ? 'swingSharpRatioGroups' : 'swingSharpRatio';
+  const sharp = clampSwingPct(layer[key] ?? layer.swingSharpRatio);
+  const title = target === 'group' ? 'Gruplar arası' : 'Partiler arası';
+  const desc =
+    target === 'group'
+      ? 'Bu katmanın oy grupları ve grupsuz partiler arasında (1. aşama); yalnızca grup varken kullanılır'
+      : 'Grup yokken partiler arasında ve grupların içinde, partiler arasında';
+  const presetBtn = (val, label) => {
+    const active = sharp === val;
+    return `<button type="button" data-vl-swing-preset="${val}" data-vl-swing="${target}" data-layer-id="${layer.id}" class="px-1.5 py-0.5 rounded-md text-[10px] font-bold border transition ${
+      active ? 'bg-sky-600 text-white border-sky-600 shadow-xs' : 'bg-white hover:bg-sky-100 text-sky-900 border-sky-200'
+    }">${label}</button>`;
+  };
+  return `
+    <div class="p-2.5 rounded-lg bg-white/70 border border-sky-200 space-y-1.5">
+      <div class="flex flex-wrap items-center justify-between gap-1.5">
+        <div class="min-w-0">
+          <div class="text-[11px] font-extrabold text-sky-950">${title}</div>
+          <div class="text-[9.5px] text-sky-900/70 leading-snug">${desc}</div>
+        </div>
+        <div class="flex items-center gap-1">
+          ${presetBtn(0, 'Yumuşak')}${presetBtn(50, '50/50')}${presetBtn(100, 'Keskin')}
+        </div>
+      </div>
+      <div class="flex items-center justify-between font-bold tabular-nums text-[11px]">
+        <span data-vl-soft-label="${target}" data-layer-id="${layer.id}" class="text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">Yumuşak: %${100 - sharp}</span>
+        <span data-vl-sharp-label="${target}" data-layer-id="${layer.id}" class="text-sky-900 bg-white border border-sky-200 px-2 py-0.5 rounded-md">Keskin: %${sharp}</span>
+      </div>
+      <input type="range" min="0" max="100" step="1" value="${sharp}" data-vl-swing="${target}" data-layer-id="${layer.id}" aria-label="${title} Yumuşak ↔ Keskin oranı" class="w-full h-1.5 bg-sky-200 rounded-lg cursor-pointer" />
+    </div>
+  `;
+}
 
-  if (state.voteGroups.length === 0) {
-    container.innerHTML = `
-      <div class="p-2.5 rounded-lg bg-white/80 border border-dashed border-teal-300 text-[11px] text-slate-600 leading-snug">
-        Henüz oy grubu oluşturulmadı. Tüm partiler şu an tek başına hesaplanıyor. <strong>Blok Şablonu</strong> ile hızlıca deneyebilirsiniz.
+/** Kaydırıcı sürüklenirken yalnızca etiketleri günceller (kartlar yeniden çizilmez). */
+function updateSwingBlendUI() {
+  for (const layer of state.voteLayers || []) {
+    for (const target of ['party', 'group']) {
+      const key = target === 'group' ? 'swingSharpRatioGroups' : 'swingSharpRatio';
+      const sharp = clampSwingPct(layer[key] ?? layer.swingSharpRatio);
+      const sel = `[data-layer-id="${layer.id}"]`;
+      const soft = document.querySelector(`[data-vl-soft-label="${target}"]${sel}`);
+      if (soft) soft.textContent = `Yumuşak: %${100 - sharp}`;
+      const sh = document.querySelector(`[data-vl-sharp-label="${target}"]${sel}`);
+      if (sh) sh.textContent = `Keskin: %${sharp}`;
+    }
+  }
+}
+
+/** Bir katmanın oy grubu kartları. */
+function renderLayerGroupCards(layer, activeParties, inactiveParties, effNatBase, natSim) {
+  const groups = layer.groups || [];
+  if (groups.length === 0) {
+    return `
+      <div class="p-2.5 rounded-lg bg-white/80 border border-dashed border-teal-300 text-[11px] text-slate-600 leading-snug sm:col-span-2 2xl:col-span-3">
+        Bu katmanda oy grubu yok: tüm partiler tek başına hesaplanıyor. <strong>Blok Şablonu</strong> ile hızlıca deneyebilirsiniz.
       </div>
     `;
-    return;
   }
-
-  const sim = state.sim;
-  const activeParties = getActiveParties();
-  const inactiveParties = getInactiveParties();
-  const effNatBase = sim.effectiveNationalBase || computeEffectiveNationalBase();
+  const lid = layer.id;
   // Canlı ayarlarla grup bazı/hedefi (simülasyon oyları = son hesaplamanın ülke sonucu)
-  const ctx = buildVoteGroups(state.voteGroups, sim.weightedNational || {}, activeParties, effNatBase);
+  const ctx = buildVoteGroups(groups, natSim, activeParties, effNatBase);
   const ctxById = Object.fromEntries(ctx.allGroups.map((g) => [g.id, g]));
 
   const sidePills = (grp, side) => {
@@ -457,8 +476,7 @@ function renderVoteGroupsUI() {
     return activeParties
       .map((p) => {
         const inThis = list.includes(p.id);
-        const inOther =
-          !inThis && state.voteGroups.some((o) => o.id !== grp.id && getVoteGroupSideList(o, side).includes(p.id));
+        const inOther = !inThis && groups.some((o) => o.id !== grp.id && getVoteGroupSideList(o, side).includes(p.id));
         const isHalf = side === 'base' && inThis && half.has(p.id);
         const onCls =
           side === 'base' ? 'bg-slate-700 text-white border-slate-700 shadow-xs' : 'bg-teal-900 text-white border-teal-900 shadow-xs';
@@ -467,6 +485,7 @@ function renderVoteGroupsUI() {
             <button
               type="button"
               data-vg-toggle="${grp.id}"
+              data-layer-id="${lid}"
               data-vg-side="${side}"
               data-party-id="${p.id}"
               class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold border transition ${
@@ -494,7 +513,7 @@ function renderVoteGroupsUI() {
       .join('');
   };
 
-  container.innerHTML = state.voteGroups
+  return groups
     .map((grp) => {
       const g = ctxById[grp.id];
       const allListed = [...new Set([...(grp.members || []), ...getVoteGroupSideList(grp, 'base')])];
@@ -505,9 +524,7 @@ function renderVoteGroupsUI() {
       const diffSign = diffPct > 0.005 ? '+' : '';
       const hasAny = g && (g.members.length > 0 || g.baseMembers.length > 0);
       const badgeCls =
-        g && (g.isMulti || !g.simple)
-          ? 'bg-teal-50 text-teal-900 border-teal-200'
-          : 'bg-slate-50 text-slate-500 border-slate-200';
+        g && (g.isMulti || !g.simple) ? 'bg-teal-50 text-teal-900 border-teal-200' : 'bg-slate-50 text-slate-500 border-slate-200';
       const badgeText = !hasAny
         ? inactiveMembers.length > 0
           ? `${inactiveMembers.length} Pasif`
@@ -524,6 +541,7 @@ function renderVoteGroupsUI() {
             <button
               type="button"
               data-vg-toggle="${grp.id}"
+              data-layer-id="${lid}"
               data-vg-side="both"
               data-party-id="${p.id}"
               class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold border border-dashed bg-teal-50/80 text-teal-900 border-teal-400 hover:bg-rose-50 hover:text-rose-800 hover:border-rose-300 transition"
@@ -543,12 +561,13 @@ function renderVoteGroupsUI() {
           ? `<div class="flex items-center gap-1.5 pt-1 border-t border-teal-100">
                <select
                  data-vg-add-inactive="${grp.id}"
+                 data-layer-id="${lid}"
                  class="flex-1 min-w-0 px-2 py-0.5 rounded-md border border-teal-200 bg-teal-50/40 text-[10px] font-semibold text-teal-950 focus:outline-none focus:ring-1 focus:ring-teal-500"
                >
                  <option value="">+ Pasif parti ekle (${availableInactive.length})...</option>
                  ${availableInactive
                    .map((p) => {
-                     const otherGrp = state.voteGroups.find((o) => o.id !== grp.id && (o.members || []).includes(p.id));
+                     const otherGrp = groups.find((o) => o.id !== grp.id && (o.members || []).includes(p.id));
                      return `<option value="${p.id}">${escapeHtml(p.short)} — ${escapeHtml(p.name)}${otherGrp ? ` (${escapeHtml(otherGrp.name)})` : ''}</option>`;
                    })
                    .join('')}
@@ -600,6 +619,7 @@ function renderVoteGroupsUI() {
                 type="text"
                 value="${escapeHtml(grp.name)}"
                 data-vg-rename="${grp.id}"
+                data-layer-id="${lid}"
                 maxlength="28"
                 class="w-full min-w-0 text-[11px] font-extrabold text-slate-900 bg-transparent border-b border-transparent focus:border-teal-500 focus:outline-none truncate"
                 aria-label="Oy grubu adı"
@@ -610,6 +630,7 @@ function renderVoteGroupsUI() {
               <button
                 type="button"
                 data-vg-delete="${grp.id}"
+                data-layer-id="${lid}"
                 class="w-5 h-5 rounded flex items-center justify-center text-slate-400 hover:text-rose-700 hover:bg-rose-50 transition"
                 title="Grubu sil"
               >
@@ -631,7 +652,7 @@ function renderVoteGroupsUI() {
                 ${
                   isSame
                     ? '<span class="text-[9px] text-slate-400">bazla aynı</span>'
-                    : `<button type="button" data-vg-copy-base="${grp.id}" class="text-[9px] font-bold text-teal-700 hover:text-teal-900 underline decoration-dotted" title="Yeni üyeleri baz üyeleriyle aynı yap">Bazı kopyala</button>`
+                    : `<button type="button" data-vg-copy-base="${grp.id}" data-layer-id="${lid}" class="text-[9px] font-bold text-teal-700 hover:text-teal-900 underline decoration-dotted" title="Yeni üyeleri baz üyeleriyle aynı yap">Bazı kopyala</button>`
                 }
                 <span class="text-[9.5px] tabular-nums text-teal-700">%${simPct.toFixed(1)}</span>
               </span>
@@ -645,57 +666,167 @@ function renderVoteGroupsUI() {
       `;
     })
     .join('');
-
-  container.querySelectorAll('[data-vg-toggle]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      togglePartyInVoteGroup(
-        btn.getAttribute('data-vg-toggle'),
-        btn.getAttribute('data-party-id'),
-        btn.getAttribute('data-vg-side') || 'both'
-      );
-    });
-  });
-
-  container.querySelectorAll('[data-vg-copy-base]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      copyVoteGroupBaseToNew(btn.getAttribute('data-vg-copy-base'));
-    });
-  });
-
-  container.querySelectorAll('[data-vg-add-inactive]').forEach((sel) => {
-    sel.addEventListener('change', () => {
-      const pid = sel.value;
-      if (pid) {
-        togglePartyInVoteGroup(sel.getAttribute('data-vg-add-inactive'), pid, 'both');
-      }
-    });
-  });
-
-  container.querySelectorAll('[data-vg-delete]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const grpId = btn.getAttribute('data-vg-delete');
-      state.voteGroups = state.voteGroups.filter((g) => g.id !== grpId);
-      recomputeAndRender();
-    });
-  });
-
-  container.querySelectorAll('[data-vg-rename]').forEach((inp) => {
-    inp.addEventListener('change', () => {
-      const grpId = inp.getAttribute('data-vg-rename');
-      const targetGrp = state.voteGroups.find((g) => g.id === grpId);
-      if (targetGrp) {
-        targetGrp.name = inp.value.trim() || targetGrp.name;
-        recomputeAndRender();
-      }
-    });
-  });
 }
 
-function addVoteGroup(customName = '') {
-  const idx = state.voteGroups.length;
+/** Model Ayarları: oy katmanı kartları (alt alta). Her kartta ad, ağırlık, geçiş ayarları ve oy grupları. */
+function renderVoteGroupsUI() {
+  const container = document.getElementById('voteLayersContainer');
+  if (!container) return;
+  if (!Array.isArray(state.voteLayers) || state.voteLayers.length === 0) {
+    state.voteLayers = getNormalizedVoteLayers(null).map(({ share, ...l }) => l);
+  }
+  const layers = getNormalizedVoteLayers(state.voteLayers);
+  const activeParties = getActiveParties();
+  const inactiveParties = getInactiveParties();
+  const sim = state.sim;
+  const effNatBase = (sim && sim.effectiveNationalBase) || computeEffectiveNationalBase();
+  const natSim = (sim && sim.weightedNational) || effNatBase;
+  const multi = layers.length > 1;
+
+  const summary = document.getElementById('voteLayersSummary');
+  if (summary) {
+    summary.innerHTML = layers
+      .map(
+        (l, i) => `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-bold text-slate-700 tabular-nums">
+          <span class="w-1.5 h-1.5 rounded-full" style="background:${VOTE_GROUP_COLORS[i % VOTE_GROUP_COLORS.length]}"></span>${escapeHtml(l.name)}: %${(l.share * 100).toFixed(1)}</span>`
+      )
+      .join('');
+  }
+
+  container.innerHTML = layers
+    .map((layer, i) => {
+      const accent = VOTE_GROUP_COLORS[i % VOTE_GROUP_COLORS.length];
+      const weightVal = Number.isFinite(Number(layer.weight)) ? Number(layer.weight) : 0;
+      const sharePct = layer.share * 100;
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden" data-layer-card="${layer.id}">
+          <div class="h-1" style="background:${accent}"></div>
+          <div class="p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0 flex-1">
+                <span class="text-[10px] font-extrabold uppercase tracking-wide text-slate-400 shrink-0">Katman ${i + 1}</span>
+                <input
+                  type="text"
+                  value="${escapeHtml(layer.name)}"
+                  data-vl-rename="${layer.id}"
+                  maxlength="32"
+                  class="min-w-0 flex-1 text-sm font-extrabold text-slate-900 bg-transparent border-b border-transparent hover:border-slate-200 focus:border-sky-500 focus:outline-none"
+                  aria-label="Katman adı"
+                />
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <label class="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700">
+                  Ağırlık
+                  <input
+                    type="number"
+                    min="0"
+                    max="1000"
+                    step="1"
+                    value="${weightVal}"
+                    data-vl-weight="${layer.id}"
+                    class="w-16 px-1.5 py-0.5 rounded-md border border-slate-300 text-right tabular-nums text-[11px] font-bold focus:outline-none focus:ring-2 focus:ring-sky-500"
+                    aria-label="Katman ağırlığı"
+                  />
+                </label>
+                <span class="px-1.5 py-0.5 rounded-md text-[10.5px] font-extrabold tabular-nums border ${
+                  sharePct > 0.05 ? 'bg-sky-50 text-sky-900 border-sky-200' : 'bg-slate-50 text-slate-400 border-slate-200'
+                }" title="Ağırlıklar otomatik olarak %100'e oranlanır">Sonuca etkisi: %${sharePct.toFixed(1)}</span>
+                <button type="button" data-vl-duplicate="${layer.id}" class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 transition" title="Bu katmanın kopyasını ekle">Kopyala</button>
+                ${
+                  multi
+                    ? `<button type="button" data-vl-delete="${layer.id}" class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 transition" title="Katmanı sil">Sil</button>`
+                    : ''
+                }
+              </div>
+            </div>
+
+            <div class="grid gap-3 lg:grid-cols-3 items-start">
+              <div class="p-3 rounded-xl border border-sky-200 bg-sky-50/45 space-y-2 lg:col-span-1">
+                <div class="flex items-center gap-1.5">
+                  <span class="w-2 h-2 rounded-full bg-sky-600"></span>
+                  <span class="text-xs font-extrabold text-sky-950">Oy Geçişi (Yumuşak ↔ Keskin)</span>
+                </div>
+                ${renderLayerSwingBlock(layer, 'party')}
+                ${renderLayerSwingBlock(layer, 'group')}
+                <div class="flex justify-between text-[9.5px] text-sky-900/70">
+                  <span>%100 Yumuşak (Kayıp-Paylaşım)</span>
+                  <span>%100 Keskin (Katsayılı)</span>
+                </div>
+              </div>
+
+              <div class="p-3 rounded-xl border border-teal-200 bg-teal-50/50 space-y-2.5 lg:col-span-2">
+                <div class="flex flex-wrap items-center justify-between gap-1.5">
+                  <div class="flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-teal-600"></span>
+                    <span class="text-xs font-extrabold text-teal-950">Oy Dağıtım Grupları</span>
+                  </div>
+                  <div class="flex items-center gap-1">
+                    <button type="button" data-vl-preset="${layer.id}" class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-white hover:bg-teal-100 text-teal-900 border border-teal-300 transition">Blok Şablonu</button>
+                    <button type="button" data-vl-clear="${layer.id}" class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 transition">Temizle</button>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    maxlength="28"
+                    data-vl-newgroup="${layer.id}"
+                    placeholder="Yeni grup adı (örn. Milliyetçi Blok)..."
+                    class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-teal-200 bg-white text-[11px] font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  />
+                  <button type="button" data-vl-addgroup="${layer.id}" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-teal-600 hover:bg-teal-700 text-white transition shrink-0 shadow-xs">+ Ekle</button>
+                </div>
+                <div class="grid gap-2.5 sm:grid-cols-2 2xl:grid-cols-3 items-start">
+                  ${renderLayerGroupCards(layer, activeParties, inactiveParties, effNatBase, natSim)}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+}
+
+function addVoteLayer(sourceLayerId = null) {
+  const src = sourceLayerId ? getVoteLayerById(sourceLayerId) : null;
+  const seq = state.nextVoteLayerSeq || state.voteLayers.length + 1;
+  const layer = src
+    ? {
+        ...JSON.parse(JSON.stringify(src)),
+        id: `vl_${seq}_${Date.now()}`,
+        name: `${src.name} (kopya)`.slice(0, 32),
+      }
+    : {
+        id: `vl_${seq}_${Date.now()}`,
+        name: `Katman ${seq}`,
+        weight: 100,
+        swingSharpRatio: 50,
+        swingSharpRatioGroups: 50,
+        groups: [],
+      };
+  if (src) {
+    // Kopyadaki grupların kimlikleri yenilenir (katmanlar bağımsızdır)
+    layer.groups = layer.groups.map((g, i) => ({ ...g, id: `vg_custom_${state.nextVoteGroupSeq + i}_${Date.now()}` }));
+    state.nextVoteGroupSeq += layer.groups.length;
+  }
+  state.voteLayers.push(layer);
+  state.nextVoteLayerSeq = seq + 1;
+  recomputeAndRender();
+}
+
+function deleteVoteLayer(layerId) {
+  if (state.voteLayers.length <= 1) return;
+  state.voteLayers = state.voteLayers.filter((l) => l.id !== layerId);
+  recomputeAndRender();
+}
+
+function addVoteGroup(layerId, customName = '') {
+  const layer = getVoteLayerById(layerId);
+  if (!layer) return;
+  const idx = layer.groups.length;
   const color = VOTE_GROUP_COLORS[(state.nextVoteGroupSeq - 1 + idx) % VOTE_GROUP_COLORS.length];
   const name = customName.trim() || `Grup ${state.nextVoteGroupSeq}`;
-  state.voteGroups.push({
+  layer.groups.push({
     id: `vg_custom_${state.nextVoteGroupSeq}_${Date.now()}`,
     name,
     color,
@@ -707,18 +838,20 @@ function addVoteGroup(customName = '') {
 }
 
 /**
- * Partiyi bir grubun baz ('base'), yeni ('new') ya da iki ('both') üyeliğine ekler/çıkarır.
- * Her parti her tarafta en fazla bir grupta bulunur.
+ * Partiyi bir katmandaki grubun baz ('base'), yeni ('new') ya da iki ('both') üyeliğine ekler/çıkarır.
+ * Her parti bir katmanda, her tarafta en fazla bir grupta bulunur (katmanlar birbirinden bağımsızdır).
  */
-function togglePartyInVoteGroup(groupId, partyId, side = 'both') {
-  const targetGrp = state.voteGroups.find((g) => g.id === groupId);
+function togglePartyInVoteGroup(layerId, groupId, partyId, side = 'both') {
+  const layer = getVoteLayerById(layerId);
+  if (!layer) return;
+  const targetGrp = layer.groups.find((g) => g.id === groupId);
   if (!targetGrp) return;
-  ensureVoteGroupBaseMembers();
+  ensureVoteGroupBaseMembers(layer);
 
   const fields = side === 'base' ? ['baseMembers'] : side === 'new' ? ['members'] : ['members', 'baseMembers'];
   const alreadyIn = fields.some((f) => targetGrp[f].includes(partyId));
   for (const f of fields) {
-    for (const g of state.voteGroups) {
+    for (const g of layer.groups) {
       g[f] = g[f].filter((m) => m !== partyId);
     }
     if (!alreadyIn) targetGrp[f].push(partyId);
@@ -726,26 +859,127 @@ function togglePartyInVoteGroup(groupId, partyId, side = 'both') {
   recomputeAndRender();
 }
 
-function copyVoteGroupBaseToNew(groupId) {
-  const targetGrp = state.voteGroups.find((g) => g.id === groupId);
+function copyVoteGroupBaseToNew(layerId, groupId) {
+  const layer = getVoteLayerById(layerId);
+  if (!layer) return;
+  const targetGrp = layer.groups.find((g) => g.id === groupId);
   if (!targetGrp) return;
-  ensureVoteGroupBaseMembers();
+  ensureVoteGroupBaseMembers(layer);
   const base = [...targetGrp.baseMembers];
-  for (const g of state.voteGroups) {
+  for (const g of layer.groups) {
     if (g.id !== groupId) g.members = g.members.filter((m) => !base.includes(m));
   }
   targetGrp.members = base;
   recomputeAndRender();
 }
 
-function applyVoteGroupPresetBlocks() {
-  state.voteGroups = VOTE_GROUP_PRESET_BLOCKS.map((g) => ({
+function applyVoteGroupPresetBlocks(layerId) {
+  const layer = getVoteLayerById(layerId);
+  if (!layer) return;
+  layer.groups = VOTE_GROUP_PRESET_BLOCKS.map((g) => ({
     ...g,
+    id: `${g.id}_${layer.id}`,
     members: [...g.members],
     baseMembers: [...g.members],
   }));
   recomputeAndRender();
-  showToast('Siyasi blok şablonu (Muhafazakar, Milliyetçi, Sol/Sosyal Demokrat) yüklendi; baz ve yeni üyelikler aynı.');
+  showToast(`${layer.name}: siyasi blok şablonu (Muhafazakar, Milliyetçi, Sol/Sosyal Demokrat) yüklendi; baz ve yeni üyelikler aynı.`);
+}
+
+/** Model Ayarları katman kartlarının olayları (kapsayıcıya bir kez bağlanır). */
+function bindVoteLayerEvents() {
+  const container = document.getElementById('voteLayersContainer');
+  if (!container || container.dataset.bound === '1') return;
+  container.dataset.bound = '1';
+  const lidOf = (el) => el.getAttribute('data-layer-id');
+  const swingKey = (target) => (target === 'group' ? 'swingSharpRatioGroups' : 'swingSharpRatio');
+
+  container.addEventListener('click', (e) => {
+    const el = e.target.closest(
+      '[data-vg-toggle],[data-vg-copy-base],[data-vg-delete],[data-vl-swing-preset],[data-vl-preset],[data-vl-clear],[data-vl-addgroup],[data-vl-duplicate],[data-vl-delete]'
+    );
+    if (!el || !container.contains(el)) return;
+    if (el.hasAttribute('data-vg-toggle')) {
+      togglePartyInVoteGroup(lidOf(el), el.getAttribute('data-vg-toggle'), el.getAttribute('data-party-id'), el.getAttribute('data-vg-side') || 'both');
+    } else if (el.hasAttribute('data-vg-copy-base')) {
+      copyVoteGroupBaseToNew(lidOf(el), el.getAttribute('data-vg-copy-base'));
+    } else if (el.hasAttribute('data-vg-delete')) {
+      const layer = getVoteLayerById(lidOf(el));
+      if (layer) {
+        layer.groups = layer.groups.filter((g) => g.id !== el.getAttribute('data-vg-delete'));
+        recomputeAndRender();
+      }
+    } else if (el.hasAttribute('data-vl-swing-preset')) {
+      const layer = getVoteLayerById(lidOf(el));
+      if (layer) {
+        layer[swingKey(el.getAttribute('data-vl-swing'))] = clampSwingPct(el.getAttribute('data-vl-swing-preset'));
+        recomputeAndRender();
+      }
+    } else if (el.hasAttribute('data-vl-preset')) {
+      applyVoteGroupPresetBlocks(el.getAttribute('data-vl-preset'));
+    } else if (el.hasAttribute('data-vl-clear')) {
+      const layer = getVoteLayerById(el.getAttribute('data-vl-clear'));
+      if (layer) {
+        layer.groups = [];
+        recomputeAndRender();
+      }
+    } else if (el.hasAttribute('data-vl-addgroup')) {
+      const lid = el.getAttribute('data-vl-addgroup');
+      const inp = container.querySelector(`[data-vl-newgroup="${lid}"]`);
+      addVoteGroup(lid, inp ? inp.value : '');
+    } else if (el.hasAttribute('data-vl-duplicate')) {
+      addVoteLayer(el.getAttribute('data-vl-duplicate'));
+    } else if (el.hasAttribute('data-vl-delete')) {
+      deleteVoteLayer(el.getAttribute('data-vl-delete'));
+    }
+  });
+
+  // Kaydırıcı sürüklenirken kartlar yeniden çizilmez; bırakınca (change) ayarlar güncellenir
+  container.addEventListener('input', (e) => {
+    const el = e.target;
+    if (el.matches('input[type="range"][data-vl-swing]')) {
+      const layer = getVoteLayerById(lidOf(el));
+      if (!layer) return;
+      layer[swingKey(el.getAttribute('data-vl-swing'))] = clampSwingPct(el.value);
+      updateSwingBlendUI();
+      state.simDirty = true;
+      if (typeof updateSimStatusUI === 'function') updateSimStatusUI();
+    }
+  });
+
+  container.addEventListener('change', (e) => {
+    const el = e.target;
+    if (el.matches('input[type="range"][data-vl-swing]')) {
+      recomputeAndRender();
+    } else if (el.matches('[data-vl-weight]')) {
+      const layer = getVoteLayerById(el.getAttribute('data-vl-weight'));
+      if (!layer) return;
+      const n = Number(el.value);
+      layer.weight = Number.isFinite(n) && n > 0 ? Math.min(1000, n) : 0;
+      recomputeAndRender();
+    } else if (el.matches('[data-vl-rename]')) {
+      const layer = getVoteLayerById(el.getAttribute('data-vl-rename'));
+      if (!layer) return;
+      layer.name = el.value.trim().slice(0, 32) || layer.name;
+      recomputeAndRender();
+    } else if (el.matches('[data-vg-rename]')) {
+      const layer = getVoteLayerById(lidOf(el));
+      const grp = layer ? layer.groups.find((g) => g.id === el.getAttribute('data-vg-rename')) : null;
+      if (!grp) return;
+      grp.name = el.value.trim() || grp.name;
+      recomputeAndRender();
+    } else if (el.matches('[data-vg-add-inactive]')) {
+      if (el.value) togglePartyInVoteGroup(lidOf(el), el.getAttribute('data-vg-add-inactive'), el.value, 'both');
+    }
+  });
+
+  container.addEventListener('keydown', (e) => {
+    const el = e.target;
+    if (e.key === 'Enter' && el.matches('[data-vl-newgroup]')) {
+      e.preventDefault();
+      addVoteGroup(el.getAttribute('data-vl-newgroup'), el.value);
+    }
+  });
 }
 
 /*************************************************************************
@@ -3706,7 +3940,16 @@ function renderProvinceProof(res, selReg = null) {
 
   // Oy Dağıtım Grupları aktifse 2 aşamalı grup paylaşım kanıtı
   if (res.voteGroupBreakdown && res.voteGroupBreakdown.length > 0) {
-    const vgRowsHtml = res.voteGroupBreakdown
+    const multiLayer = (sim.voteLayers || []).length > 1;
+    const layerOrder = (sim.voteLayers || []).map((l) => l.id);
+    const byLayer = new Map();
+    for (const vg of res.voteGroupBreakdown) {
+      const k = vg.layerId || '';
+      if (!byLayer.has(k)) byLayer.set(k, []);
+      byLayer.get(k).push(vg);
+    }
+    const layerKeys = [...byLayer.keys()].sort((a, b) => layerOrder.indexOf(a) - layerOrder.indexOf(b));
+    const vgRowsHtmlFor = (list) => list
       .slice()
       .sort((a, b) => b.simPct - a.simPct)
       .map((vg) => {
@@ -3752,13 +3995,23 @@ function renderProvinceProof(res, selReg = null) {
       })
       .join('');
 
+    const vgSectionsHtml = layerKeys
+      .map((k) => {
+        const list = byLayer.get(k);
+        const head = multiLayer
+          ? `<div class="mt-1.5 first:mt-0 text-[10px] font-extrabold uppercase tracking-wide text-teal-800">${escapeHtml(list[0].layerName || 'Katman')} · sonuca etkisi %${((list[0].layerShare ?? 1) * 100).toFixed(1)}</div>`
+          : '';
+        return `${head}<ul class="space-y-0.5">${vgRowsHtmlFor(list)}</ul>`;
+      })
+      .join('');
+
     htmlParts.push(`
       <div class="p-3 rounded-xl bg-teal-50/60 border border-teal-200 shadow-xs">
         <div class="font-bold text-teal-950 mb-1 flex items-center justify-between gap-1">
-          <span>Oy Grupları · 2 Aşamalı İl Dağıtımı</span>
+          <span>Oy Grupları · 2 Aşamalı İl Dağıtımı${multiLayer ? ' (katman sonuçları, belirsizlik öncesi)' : ''}</span>
           <span class="text-[10px] font-semibold text-teal-800">Grup → Parti</span>
         </div>
-        <ul class="space-y-0.5">${vgRowsHtml}</ul>
+        ${vgSectionsHtml}
       </div>
     `);
   }
@@ -3775,7 +4028,12 @@ function renderProvinceProof(res, selReg = null) {
   const blendText = (sharp) =>
     sharp === 0 ? '%100 Yumuşak' : sharp === 100 ? '%100 Keskin' : `%${100 - sharp} Yumuşak + %${sharp} Keskin`;
   const groupSharpPct = sim.swingSharpGroupPct ?? sharpPct;
-  const blendBadgeText = sim.hasMultiMemberVoteGroup
+  const simLayers = sim.voteLayers || [];
+  const layerBlendText = (l) =>
+    l.hasGroups ? `Gruplar: ${blendText(l.swingSharpGroupPct)} · Partiler: ${blendText(l.swingSharpPct)}` : blendText(l.swingSharpPct);
+  const blendBadgeText = simLayers.length > 1
+    ? `${simLayers.length} katman`
+    : sim.hasMultiMemberVoteGroup
     ? `Gruplar: ${blendText(groupSharpPct)} · Partiler: ${blendText(sharpPct)}`
     : sharpPct === 0
       ? '%100 Yumuşak Geçiş'
@@ -3821,7 +4079,11 @@ function renderProvinceProof(res, selReg = null) {
             : ''
         }
         <br />${
-          sim.hasMultiMemberVoteGroup
+          simLayers.length > 1
+            ? `Katmanlar ağırlıklarıyla birleştirildi: ${simLayers
+                .map((l) => `<strong>${escapeHtml(l.name)}</strong> %${(l.share * 100).toFixed(1)} (${layerBlendText(l)})`)
+                .join(' · ')}.${state.uncertaintyProvince > 0 ? ` Birleşik sonuca il belirsizliği ittifaklar arası → ittifak içi uygulandı.` : ''}`
+            : sim.hasMultiMemberVoteGroup
             ? `2 aşamalı grup dağılımı (${blendBadgeText}) + IPF (${sim.ipfStage1Iterations}+${sim.ipfStage2Iterations} iterasyon) uygulandı.`
             : `İl dağılımı (${blendBadgeText}) + IPF (${sim.ipfIterations} iterasyon) uygulandı.`
         }

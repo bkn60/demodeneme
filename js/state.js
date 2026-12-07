@@ -42,11 +42,15 @@ const state = {
   alliances: [],          // [{ id, name, color, members: ['akp', 'mhp', ...] }]
   allianceMode: 'allianceSeats', // 'thresholdOnly' (2023) | 'allianceSeats' (2018 ortak havuz)
   nextAllianceSeq: 1,
-  voteGroups: [],         // [{ id, name, color, members: [yeni/bu seçim], baseMembers: [baz/önceki seçim] }] (baseMembers yoksa = members)
+  // Oy katmanları: her katmanın kendi oy grupları ve geçiş ayarları vardır; katman sonuçları ağırlıklarına
+  // (weight, otomatik oranlanır) göre birleştirilir, belirsizlik birleşik sonuca uygulanır.
+  // groups: [{ id, name, color, members: [yeni/bu seçim], baseMembers: [baz/önceki seçim] }]
+  voteLayers: [
+    { id: 'vl_1', name: 'Katman 1', weight: 100, swingSharpRatio: 50, swingSharpRatioGroups: 50, groups: [] },
+  ],
+  nextVoteLayerSeq: 2,
   modelSettingsOpen: false, // Başlıktaki Model Ayarları ekranı açık mı (yalnızca görünüm)
   nextVoteGroupSeq: 1,
-  swingSharpRatio: 50,    // Partiler arası geçiş · 0: %100 Yumuşak .. 50: 50-50 Karışım (varsayılan) .. 100: %100 Keskin
-  swingSharpRatioGroups: 50, // Gruplar arası geçiş (oy dağıtım gruplarının 1. aşaması) · aynı ölçek
   uncertaintyNational: 0, // Ulusal belirsizlik katsayısı (0: değişim yok .. 100: mutlak rastgelelik)
   uncertaintyProvince: 0, // İl bazlı belirsizlik katsayısı (0: değişim yok .. 100: mutlak rastgelelik)
   uncertaintyDistrict: 0, // İlçe bazlı belirsizlik katsayısı (0: değişim yok .. 100: mutlak rastgelelik · 81 İl / 973 İlçe)

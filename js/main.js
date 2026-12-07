@@ -834,8 +834,6 @@ function applyPreset(presetName) {
   if (presetName === 'reset') {
     state.activePartyIds = [...DEFAULT_ACTIVE_PARTY_IDS];
     state.targetVotes = { ...PRESETS.base2023 };
-    state.swingSharpRatio = 50;
-    state.swingSharpRatioGroups = 50;
     state.turnoutParty = Object.fromEntries([...TURNOUT_PARTY_IDS, 'diger'].map((id) => [id, 100]));
     state.turnoutNonVoters = 0;
     state.uncertaintyNational = 0;
@@ -843,7 +841,10 @@ function applyPreset(presetName) {
     state.uncertaintyDistrict = 0;
     state.ipfEnabled = true;
     state.alliances = [];
-    state.voteGroups = [];
+    state.voteLayers = [
+      { id: 'vl_1', name: 'Katman 1', weight: 100, swingSharpRatio: 50, swingSharpRatioGroups: 50, groups: [] },
+    ];
+    state.nextVoteLayerSeq = 2;
     populateMapPartySelectorsOnce();
     populatePresidentialStaticSelectorsOnce();
   } else if (presetName === 'base2023') {
@@ -887,8 +888,8 @@ function syncDigerRemainder() {
 // Sonucu etkileyen ayarlar: gösterilen sonuçlar, hesaplandıkları andaki bu ayarlarla çizilir
 const SIM_STATE_KEYS = [
   'targetVotes', 'activePartyIds', 'seatSystem', 'thresholdEnabled', 'thresholdPct',
-  'turnoutParty', 'turnoutNonVoters', 'alliances', 'allianceMode', 'voteGroups',
-  'swingSharpRatio', 'swingSharpRatioGroups', 'uncertaintyNational', 'uncertaintyProvince', 'uncertaintyDistrict',
+  'turnoutParty', 'turnoutNonVoters', 'alliances', 'allianceMode', 'voteLayers',
+  'uncertaintyNational', 'uncertaintyProvince', 'uncertaintyDistrict',
   'ipfEnabled', 'simSeed', 'drawCount', 'presCandidates', 'presTransfers', 'presRunoffShares', 'presRunoffNone', 'presNonVoterTransfers',
 ];
 let simStateSnapshot = null; // son hesaplamadaki ayarlar
@@ -1141,21 +1142,6 @@ function bindAllEvents() {
     });
   }
 
-  // Yumuşak <-> Keskin Geçiş: partiler arası ve gruplar arası için ayrı slider & hızlı oran düğmeleri
-  const swingKey = (el) => (el.getAttribute('data-swing-target') === 'group' ? 'swingSharpRatioGroups' : 'swingSharpRatio');
-  document.querySelectorAll('input[type="range"][data-swing-target]').forEach((slider) => {
-    slider.addEventListener('input', (e) => {
-      state[swingKey(slider)] = Math.max(0, Math.min(100, Number(e.target.value) || 0));
-      recomputeAndRender();
-    });
-  });
-  document.querySelectorAll('.swing-preset-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state[swingKey(btn)] = Math.max(0, Math.min(100, Number(btn.getAttribute('data-swing-preset')) || 0));
-      recomputeAndRender();
-    });
-  });
-
   // Belirsizlik & IPF olayları
   document.getElementById('uncertaintyNationalSlider').addEventListener('input', (e) => {
     state.uncertaintyNational = Number(e.target.value) || 0;
@@ -1242,25 +1228,9 @@ function bindAllEvents() {
     });
   }
 
-  // Oy dağıtım grupları olayları
-  document.getElementById('voteGroupPresetBtn').addEventListener('click', applyVoteGroupPresetBlocks);
-  document.getElementById('voteGroupClearBtn').addEventListener('click', () => {
-    state.voteGroups = [];
-    recomputeAndRender();
-  });
-  document.getElementById('addVoteGroupBtn').addEventListener('click', () => {
-    const inp = document.getElementById('newVoteGroupNameInput');
-    addVoteGroup(inp.value);
-    inp.value = '';
-  });
-  document.getElementById('newVoteGroupNameInput').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      const inp = e.target;
-      addVoteGroup(inp.value);
-      inp.value = '';
-    }
-  });
+  // Oy katmanları & katmanların oy dağıtım grupları olayları
+  bindVoteLayerEvents();
+  document.getElementById('addVoteLayerBtn').addEventListener('click', () => addVoteLayer());
 
   // İttifak yönetimi olayları
   document.getElementById('alliancePreset2023Btn').addEventListener('click', applyAlliancePreset2023);
