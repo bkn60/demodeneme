@@ -221,6 +221,8 @@ function setPartyColor(partyId, hexColor, finalize = false) {
   const party = PARTY_MAP[partyId];
   if (!party || !/^#[0-9a-f]{6}$/i.test(String(hexColor || ''))) return;
   party.color = hexColor.toUpperCase();
+  const cpColor = party.isCustom ? getCustomParties().find((c) => c.id === partyId) : null;
+  if (cpColor) cpColor.color = party.color;
 
 
   // Sol paneldeki oy grupları & ittifak parti rozet noktalarını yeniden çizmeden anlık güncelle (picker açık kalır)
@@ -382,8 +384,102 @@ function activateParty(partyId) {
   showToast(`${party.short} aktif partilere eklendi (Baz: %${baseVal.toFixed(2)}).`);
 }
 
+/*************************************************************************
+ * OLUŞTURULAN PARTİLER: oluştur / düzenle / sil
+ *************************************************************************/
+const CUSTOM_PARTY_COLORS = ['#0F766E', '#7C3AED', '#DB2777', '#0369A1', '#65A30D', '#C2410C', '#4F46E5', '#BE185D'];
+
+function afterCustomPartyChange(rebuildSelectors = true) {
+  syncCustomPartyRegistry();
+  const pc = document.getElementById('partyControlsList');
+  if (pc) pc.removeAttribute('data-active-parties-key');
+  if (rebuildSelectors) {
+    sanitizePresidentialCandidatesForActiveParties();
+    populateMapPartySelectorsOnce();
+    populatePresidentialStaticSelectorsOnce();
+  }
+  recomputeAndRender();
+}
+
+function createCustomParty() {
+  if (!Array.isArray(state.customParties)) state.customParties = [];
+  const seq = state.nextCustomPartySeq || 1;
+  state.nextCustomPartySeq = seq + 1;
+  let id = `cp_${seq}`;
+  while (PARTY_MAP[id]) id += '_';
+  const cp = {
+    id,
+    name: `Yeni Parti ${seq}`,
+    short: `YENİ${seq}`,
+    color: CUSTOM_PARTY_COLORS[(seq - 1) % CUSTOM_PARTY_COLORS.length],
+    base: 0.5,
+    sources: {},
+  };
+  state.customParties.push(cp);
+  state.targetVotes[id] = 0; // hedef 0'dan başlar
+  if (!state.presTransfers[id]) state.presTransfers[id] = {}; // CB aktarımı boş
+  state.addPartyDrawerOpen = true;
+  afterCustomPartyChange();
+  showToast(`${cp.short} oluşturuldu: taban %0,50 (kaynak seçin), hedef 0.`);
+}
+
+function updateCustomParty(id, patch) {
+  const cp = getCustomParties().find((c) => c.id === id);
+  if (!cp) return;
+  if (patch.name !== undefined) cp.name = String(patch.name).trim().slice(0, 48) || cp.name;
+  if (patch.short !== undefined) cp.short = String(patch.short).trim().slice(0, 8) || cp.short;
+  if (patch.color !== undefined && /^#[0-9a-f]{6}$/i.test(patch.color)) cp.color = patch.color.toUpperCase();
+  if (patch.base !== undefined) {
+    const v = Number(patch.base);
+    if (Number.isFinite(v)) cp.base = Math.max(0.01, Math.min(50, v));
+  }
+  if (patch.sourceAdd) {
+    const pid = patch.sourceAdd;
+    if (PARTY_MAP[pid] && !PARTY_MAP[pid].isCustom && cp.sources[pid] === undefined) {
+      // Boş pay varsa onu alır; yoksa eşit pay (1/n) alır, mevcutlar oransal küçülür (ör. 100 → 50 / 50)
+      const ids = Object.keys(cp.sources);
+      const rest = Math.max(0, 100 - ids.reduce((a, k) => a + (Number(cp.sources[k]) || 0), 0));
+      if (rest > 0.005 || ids.length === 0) {
+        cp.sources[pid] = Number((ids.length === 0 ? 100 : rest).toFixed(2));
+      } else {
+        const n = ids.length + 1;
+        for (const k of ids) cp.sources[k] = Number(((Number(cp.sources[k]) || 0) * (1 - 1 / n)).toFixed(2));
+        cp.sources[pid] = Number((100 / n).toFixed(2));
+      }
+    }
+  }
+  if (patch.sourceRemove && cp.sources[patch.sourceRemove] !== undefined) {
+    // Çıkarılan kaynağın payı kalanlara oransal dağıtılır (toplam korunur)
+    const removed = Number(cp.sources[patch.sourceRemove]) || 0;
+    delete cp.sources[patch.sourceRemove];
+    const ids = Object.keys(cp.sources);
+    const rem = ids.reduce((a, k) => a + (Number(cp.sources[k]) || 0), 0);
+    if (rem > 1e-9) for (const k of ids) cp.sources[k] = Number(((Number(cp.sources[k]) || 0) * (1 + removed / rem)).toFixed(2));
+  }
+  if (patch.sourcePct) {
+    const [pid, v] = patch.sourcePct;
+    const n = Number(v);
+    if (cp.sources[pid] !== undefined && Number.isFinite(n)) cp.sources[pid] = Math.max(0, Math.min(100, n));
+  }
+  afterCustomPartyChange(patch.name !== undefined || patch.short !== undefined || patch.color !== undefined);
+}
+
+function deleteCustomParty(id) {
+  const cp = getCustomParties().find((c) => c.id === id);
+  if (!cp) return;
+  state.customParties = getCustomParties().filter((c) => c.id !== id);
+  const prevTarget = Math.max(0, Number(state.targetVotes[id]) || 0);
+  delete state.targetVotes[id];
+  state.targetVotes.diger = Number(((Number(state.targetVotes.diger) || 0) + prevTarget).toFixed(2));
+  for (const a of state.alliances || []) a.members = (a.members || []).filter((m) => m !== id);
+  delete state.presTransfers[id];
+  afterCustomPartyChange();
+  showToast(`${cp.short} silindi; hedefi Diğer'e aktarıldı.`);
+}
+
 function deactivateParty(partyId) {
   const party = PARTY_MAP[partyId];
+  if (party && party.isCustom) return deleteCustomParty(partyId);
   if (!party || partyId === 'diger' || !isPartyActive(partyId)) return;
 
   const nonDigerActive = getActivePartyIds().filter((id) => id !== 'diger');
@@ -863,7 +959,12 @@ function applyPreset(presetName) {
     // kendi 2023 ulusal bazını alır; Diğer recomputeAndRender içinde otomatik hesaplanır.
     for (const p of PARTIES) {
       if (p.id === 'diger' || !activeSet.has(p.id)) continue;
-      nextTargets[p.id] = !p.isPlaceholder ? Number(src[p.id]) || 0 : Math.max(0.01, Number(p.base) || 0.01);
+      // Oluşturulan partiler senaryolarda mevcut hedefini korur
+      nextTargets[p.id] = p.isCustom
+        ? Math.max(0, Number(state.targetVotes[p.id]) || 0)
+        : !p.isPlaceholder
+          ? Number(src[p.id]) || 0
+          : Math.max(0.01, Number(p.base) || 0.01);
     }
     state.targetVotes = nextTargets;
   }
@@ -887,7 +988,7 @@ function syncDigerRemainder() {
  *************************************************************************/
 // Sonucu etkileyen ayarlar: gösterilen sonuçlar, hesaplandıkları andaki bu ayarlarla çizilir
 const SIM_STATE_KEYS = [
-  'targetVotes', 'activePartyIds', 'seatSystem', 'thresholdEnabled', 'thresholdPct',
+  'targetVotes', 'activePartyIds', 'customParties', 'seatSystem', 'thresholdEnabled', 'thresholdPct',
   'turnoutParty', 'turnoutNonVoters', 'alliances', 'allianceMode', 'voteLayers',
   'uncertaintyNational', 'uncertaintyProvince', 'uncertaintyDistrict',
   'ipfEnabled', 'simSeed', 'drawCount', 'presCandidates', 'presTransfers', 'presRunoffShares', 'presRunoffNone', 'presNonVoterTransfers',
@@ -1139,6 +1240,26 @@ function bindAllEvents() {
     inactiveListEl.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-activate-party]');
       if (btn) activateParty(btn.getAttribute('data-activate-party'));
+    });
+  }
+  const customPanelEl = document.getElementById('customPartiesPanel');
+  if (customPanelEl) {
+    customPanelEl.addEventListener('click', (e) => {
+      const el = e.target.closest('[data-cp-create],[data-cp-delete],[data-cp-src-remove]');
+      if (!el) return;
+      if (el.hasAttribute('data-cp-create')) createCustomParty();
+      else if (el.hasAttribute('data-cp-delete')) deleteCustomParty(el.getAttribute('data-cp-delete'));
+      else updateCustomParty(el.getAttribute('data-cp-id'), { sourceRemove: el.getAttribute('data-cp-src-remove') });
+    });
+    customPanelEl.addEventListener('change', (e) => {
+      const el = e.target;
+      const id = el.getAttribute('data-cp-id');
+      if (!id) return;
+      const f = el.getAttribute('data-cp-field');
+      if (f === 'src-add') {
+        if (el.value) updateCustomParty(id, { sourceAdd: el.value });
+      } else if (f === 'src-pct') updateCustomParty(id, { sourcePct: [el.getAttribute('data-cp-src'), el.value] });
+      else if (f) updateCustomParty(id, { [f]: el.value });
     });
   }
 

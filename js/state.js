@@ -29,6 +29,10 @@ const state = {
   presDistMapCandId: INITIAL_PRES_DATA.candidates[0]?.id || 'cand_1',
   presSim: null,
   activePartyIds: [...DEFAULT_ACTIVE_PARTY_IDS], // Aktif partiler ('diger' her zaman aktiftir)
+  // Oluşturulan partiler (her zaman aktif): taban = kaynak partilerin hesap bazlarından türetilir
+  // [{ id, name, short, color, base: ülke geneli taban %, sources: { [pid]: kaynak payı % } }]
+  customParties: [],
+  nextCustomPartySeq: 1,
   addPartyDrawerOpen: false,
   addPartySearch: '',
   targetVotes: { ...PRESETS.base2023 },
@@ -104,26 +108,70 @@ const state = {
   }
 })();
 
+/*************************************************************************
+ * OLUŞTURULAN PARTİLER
+ * - PARTIES / PARTY_MAP'e (Diğer'den önce) kaydedilir, her zaman aktiftir, 2023 bazı 0'dır.
+ * - Hesap tabanı motorda (applyCustomPartyBases) kaynak partilerin o anki hesap bazlarından türetilir.
+ *************************************************************************/
+function getCustomParties() {
+  return Array.isArray(state.customParties) ? state.customParties : [];
+}
+
+function isCustomParty(pid) {
+  return !!(PARTY_MAP[pid] && PARTY_MAP[pid].isCustom);
+}
+
+/** state.customParties ile PARTIES / PARTY_MAP kaydını eşitler (ekle, güncelle, sil). */
+function syncCustomPartyRegistry() {
+  const list = getCustomParties();
+  const ids = new Set(list.map((c) => c.id));
+  for (let i = PARTIES.length - 1; i >= 0; i--) {
+    const p = PARTIES[i];
+    if (p.isCustom && !ids.has(p.id)) {
+      PARTIES.splice(i, 1);
+      delete PARTY_MAP[p.id];
+    }
+  }
+  for (const c of list) {
+    let p = PARTY_MAP[c.id];
+    if (!p) {
+      p = { id: c.id, isCustom: true, isPlaceholder: false, defaultActive: false };
+      const di = PARTIES.findIndex((x) => x.id === 'diger');
+      PARTIES.splice(di < 0 ? PARTIES.length : di, 0, p);
+      PARTY_MAP[c.id] = p;
+    }
+    p.name = c.name;
+    p.short = c.short;
+    p.color = c.color;
+    p.base = 0;
+  }
+}
+
 function isPartyActive(pid) {
   if (pid === 'diger') return true;
+  if (isCustomParty(pid)) return true;
   return Array.isArray(state.activePartyIds) && state.activePartyIds.includes(pid);
 }
 
-function getActivePartyIds() {
+function activePartyIdSet() {
   const set = new Set(state.activePartyIds || DEFAULT_ACTIVE_PARTY_IDS);
   set.add('diger');
+  for (const c of getCustomParties()) set.add(c.id);
+  return set;
+}
+
+function getActivePartyIds() {
+  const set = activePartyIdSet();
   return PARTIES.filter((p) => set.has(p.id)).map((p) => p.id);
 }
 
 function getActiveParties() {
-  const set = new Set(state.activePartyIds || DEFAULT_ACTIVE_PARTY_IDS);
-  set.add('diger');
+  const set = activePartyIdSet();
   return PARTIES.filter((p) => set.has(p.id));
 }
 
 function getInactiveParties() {
-  const set = new Set(state.activePartyIds || DEFAULT_ACTIVE_PARTY_IDS);
-  set.add('diger');
+  const set = activePartyIdSet();
   return PARTIES.filter((p) => !set.has(p.id));
 }
 
@@ -144,7 +192,7 @@ function computeEffectiveRegionBase(rawBase, activeIdsInput = null) {
 
   for (const p of PARTIES) {
     if (p.id === 'diger') continue;
-    const raw = rawBase && rawBase[p.id] !== undefined ? Number(rawBase[p.id]) : 0.01;
+    const raw = rawBase && rawBase[p.id] !== undefined ? Number(rawBase[p.id]) : p.isCustom ? 0 : 0.01;
     const val = Math.max(0, Number.isFinite(raw) ? raw : 0);
     if (activeSet.has(p.id)) {
       out[p.id] = val;

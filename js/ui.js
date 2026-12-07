@@ -19,6 +19,7 @@ function renderAddPartyDrawer() {
   }
 
   if (!state.addPartyDrawerOpen) return;
+  renderCustomPartiesPanel();
 
   const q = typeof normalizeTrName === 'function' ? normalizeTrName(state.addPartySearch || '') : String(state.addPartySearch || '').toLowerCase();
   const filtered = inactive.filter((p) => {
@@ -58,6 +59,97 @@ function renderAddPartyDrawer() {
     .join('');
 }
 
+/** Oluşturulan partiler paneli (Parti Ekle çekmecesinde): ad, kısa ad, renk, taban, kaynaklar. */
+function renderCustomPartiesPanel() {
+  const el = document.getElementById('customPartiesPanel');
+  if (!el) return;
+  const cps = getCustomParties();
+  // Kaynakların o anki ülke geneli hesap bazları (katılım dahil, oluşturulan partiler eklenmeden önce)
+  let natSrc = {};
+  let natCustom = {};
+  try {
+    const sm = computeTurnoutAdjustedData(getTurnoutSettings()).summary;
+    natSrc = sm.customNatSrc || {};
+    natCustom = sm.customNatBase || {};
+  } catch (err) {
+    natSrc = {};
+  }
+  const srcOptions = PARTIES.filter((p) => !p.isCustom);
+  const inp =
+    'px-1.5 py-0.5 rounded-md border border-emerald-200 bg-white text-[10.5px] font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-500';
+  const cards = cps
+    .map((cp) => {
+      const srcIds = Object.keys(cp.sources || {}).filter((pid) => PARTY_MAP[pid]);
+      const total = srcIds.reduce((a, pid) => a + (Number(cp.sources[pid]) || 0), 0);
+      const w = getCustomPartySourceWeights(cp);
+      const rows = srcIds
+        .map((pid) => {
+          const p = PARTY_MAP[pid];
+          const pts = (Number(cp.base) || 0) * (w[pid] || 0);
+          const n = natSrc[pid] || 0;
+          const frac = n > 1e-9 ? (pts / n) * 100 : null;
+          return `<div class="text-[10.5px]">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full shrink-0" style="background:${p.color}"></span>
+                <span class="font-bold text-slate-800 min-w-0 truncate" title="${escapeHtml(p.name)}${isPartyActive(pid) ? '' : ' (pasif)'}">${escapeHtml(p.short)}${isPartyActive(pid) ? '' : ' <span class="text-[8.5px] font-semibold text-slate-400">pasif</span>'}</span>
+                <span class="ml-auto inline-flex items-center gap-0.5 shrink-0">
+                  <input type="number" min="0" max="100" step="1" value="${fmtSharePct(Number(cp.sources[pid]) || 0)}" data-cp-id="${cp.id}" data-cp-field="src-pct" data-cp-src="${pid}" class="w-14 ${inp} text-right tabular-nums" aria-label="${escapeHtml(p.short)} kaynak payı (%)" />
+                  <span class="text-slate-500">%</span>
+                  <button type="button" data-cp-src-remove="${pid}" data-cp-id="${cp.id}" class="w-4 h-4 rounded flex items-center justify-center text-slate-400 hover:text-rose-700 hover:bg-rose-50" title="Kaynağı çıkar (payı kalanlara dağıtılır)">✕</button>
+                </span>
+              </div>
+              <div class="pl-3.5 text-[9.5px] text-slate-500 tabular-nums leading-snug">${pts.toFixed(2)} puan${
+                frac !== null ? ` = ${escapeHtml(p.short)} ülke geneli oyunun %${frac.toFixed(2)} kadarı (her il ve ilçede)` : ' · bu partinin ülke bazı 0'
+              }</div>
+            </div>`;
+        })
+        .join('');
+      const avail = srcOptions.filter((p) => !srcIds.includes(p.id));
+      const totalNote =
+        srcIds.length === 0
+          ? '<span class="text-amber-700 font-bold">Kaynak seçilmedi: Diğer kaynak sayılır.</span>'
+          : Math.abs(total - 100) > 0.05
+            ? `<span class="text-amber-700 font-bold">Toplam %${fmtSharePct(total)} → %100'e oranlanır.</span>`
+            : '<span class="text-emerald-800">Toplam %100</span>';
+      return `<div class="p-2 rounded-lg bg-white border border-emerald-200 space-y-1.5" data-cp-card="${cp.id}">
+          <div class="flex items-center gap-1.5">
+            <input type="color" value="${cp.color}" data-cp-id="${cp.id}" data-cp-field="color" class="color-dot-input w-3.5 h-3.5 shrink-0" aria-label="Renk" />
+            <input type="text" value="${escapeHtml(cp.short)}" maxlength="8" data-cp-id="${cp.id}" data-cp-field="short" class="w-16 ${inp} font-extrabold" aria-label="Kısa ad" />
+            <input type="text" value="${escapeHtml(cp.name)}" maxlength="48" data-cp-id="${cp.id}" data-cp-field="name" class="flex-1 min-w-0 ${inp}" aria-label="Parti adı" />
+            <button type="button" data-cp-delete="${cp.id}" class="w-5 h-5 rounded flex items-center justify-center text-slate-400 hover:text-rose-700 hover:bg-rose-50 shrink-0" title="Partiyi sil (hedefi Diğer'e aktarılır)">✕</button>
+          </div>
+          <div class="flex items-center justify-between gap-1.5 text-[10.5px] font-bold text-slate-700">
+            <span>Taban (ülke geneli, hesap)</span>
+            <span class="inline-flex items-center gap-0.5 shrink-0">
+              <input type="number" min="0.01" max="50" step="0.05" value="${Number(cp.base)}" data-cp-id="${cp.id}" data-cp-field="base" class="w-16 ${inp} text-right tabular-nums" aria-label="Taban (%)" />
+              <span class="text-slate-500">%</span><span class="w-4"></span>
+            </span>
+          </div>
+          <div class="text-[9.5px] text-slate-500 leading-snug">100'e dengeleme sonrası hesapta ülke geneli: <strong class="text-slate-700 tabular-nums">%${(natCustom[cp.id] || 0).toFixed(2)}</strong> · 2023 bazı 0 · hedef oy üstteki listeden (0'dan başlar)</div>
+          <div class="space-y-1">${rows}</div>
+          <div class="text-[9.5px]">${totalNote}</div>
+          ${
+            avail.length
+              ? `<select data-cp-id="${cp.id}" data-cp-field="src-add" class="w-full min-w-0 ${inp} border-dashed">
+                  <option value="">+ Kaynak parti ekle...</option>
+                  ${avail.map((p) => `<option value="${p.id}">${escapeHtml(p.short)} — ${escapeHtml(p.name)}${isPartyActive(p.id) ? '' : ' (pasif)'}</option>`).join('')}
+                </select>`
+              : ''
+          }
+        </div>`;
+    })
+    .join('');
+  el.innerHTML = `
+    <div class="flex items-center justify-between gap-1.5">
+      <span class="text-[11px] font-extrabold text-emerald-950">Oluşturulan Partiler${cps.length ? ` (${cps.length})` : ''}</span>
+      <button type="button" data-cp-create="1" class="text-[10.5px] font-extrabold px-2 py-0.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition shadow-xs">+ Parti Oluştur</button>
+    </div>
+    ${cards}
+    <p class="text-[9.5px] text-emerald-900/80 leading-snug">
+      Tabanı kaynak partilerden türetilir: kaynağın payı kadar puan, o kaynağın ülke geneli (katılım dahil hesap) oyunun aynı oranı olarak her il ve ilçede partiye yazılır. Kaynakların bazından düşülmez, satır sonra %100'e dengelenir (yeni partiler dahil herkes aynı oranda küçülür). Bu dengeleme yalnızca parti seviyesindedir: kümeler, bölmeler ve gruplar arası hesap yeni partiler yokmuş gibi bazlarla yapılır, yeni parti grupların yalnızca yeni kısmını etkiler. Hedef 0'dan başlar; ittifaklara eklenebilir, gruplara kaynaklarının yeni taraftaki üyeliğine göre otomatik girer (grupsuz kaynaktan gelen kısım o kaynağın tekil biriminde sayılır).
+    </p>`;
+}
+
 function buildPartyControlsOnce() {
   const container = document.getElementById('partyControlsList');
   if (!container) return;
@@ -84,8 +176,8 @@ function buildPartyControlsOnce() {
               data-party-deactivate="${p.id}"
               ${!canDeactivateMore ? 'disabled' : ''}
               class="w-5 h-5 rounded-md flex items-center justify-center text-slate-400 hover:text-rose-700 hover:bg-rose-50 transition shrink-0 ${!canDeactivateMore ? 'opacity-30 cursor-not-allowed' : ''}"
-              title="${escapeHtml(p.short)} partisini çıkar (oyları Diğer havuzuna aktarılır)"
-              aria-label="${escapeHtml(p.short)} partisini çıkar"
+              title="${p.isCustom ? `Oluşturulan ${escapeHtml(p.short)} partisini sil (hedefi Diğer'e aktarılır)` : `${escapeHtml(p.short)} partisini çıkar (oyları Diğer havuzuna aktarılır)`}"
+              aria-label="${escapeHtml(p.short)} partisini ${p.isCustom ? 'sil' : 'çıkar'}"
             >✕</button>`;
 
       return `
@@ -104,7 +196,7 @@ function buildPartyControlsOnce() {
             <span data-party-badge="${p.id}" class="text-[9.5px] font-bold px-1.5 py-0.5 rounded-md hidden"></span>
           </div>
           <div class="flex items-center gap-1 shrink-0 tabular-nums">
-            <span data-party-base-lbl="${p.id}" class="text-[10px] text-slate-400 hidden sm:inline lg:hidden 2xl:inline">Baz: %${bVal.toFixed(1)}</span>
+            <span data-party-base-lbl="${p.id}" class="text-[10px] text-slate-400 hidden sm:inline lg:hidden 2xl:inline" ${p.isCustom ? 'title="Oluşturulan parti: 2023 bazı 0; hesap tabanı kaynak partilerden türetilir"' : ''}>${p.isCustom ? 'Baz: yeni' : `Baz: %${bVal.toFixed(1)}`}</span>
             <input
               type="number"
               min="0"
@@ -564,23 +656,47 @@ function renderLayerGroupCards(layer, activeParties, inactiveParties, effNatBase
   const lid = layer.id;
   // Canlı ayarlarla grup bazı/hedefi (simülasyon oyları = son hesaplamanın ülke sonucu)
   // Hesap bazı görünümünde ulusal grup bazları illerin hesap bazlarıyla hesaplanır
+  const calcGroups = injectCustomPartiesIntoGroups(groups);
   const ctx =
     baseView === 'calc'
-      ? withCalcProvinceBases(() => buildVoteGroups(groups, natSim, activeParties, effNatBase))
-      : buildVoteGroups(groups, natSim, activeParties, effNatBase);
+      ? withCalcProvinceBases(() => buildVoteGroups(calcGroups, natSim, activeParties, effNatBaseLevel || effNatBase), true)
+      : buildVoteGroups(calcGroups, natSim, activeParties, effNatBase);
+  const autoCustom = computeCustomPartyGroupShares(groups);
+  const pillParties = activeParties.filter((p) => !p.isCustom);
   const baseTag = `<span class="text-[8.5px] font-bold text-slate-400">${baseView === 'calc' ? 'hesap' : '2023'}</span>`;
   const ctxById = Object.fromEntries(ctx.allGroups.map((g) => [g.id, g]));
   const clusters = layer.clusters || [];
   const clusterOfGroup = {};
   for (const c of clusters) for (const gid of c.groupIds || []) if (!clusterOfGroup[gid]) clusterOfGroup[gid] = c;
 
+  // Oluşturulan partiler: kaynaklarına göre otomatik (parçalı) yeni üyelik, elle değiştirilemez
+  const autoCustomPills = (grp) =>
+    Object.entries(autoCustom[grp.id] || {})
+      .filter(([cid, sh]) => PARTY_MAP[cid] && sh > 0.005)
+      .map(([cid, sh]) => {
+        const p = PARTY_MAP[cid];
+        const cp = getCustomParties().find((c) => c.id === cid);
+        const srcTxt = cp
+          ? Object.entries(getCustomPartySourceWeights(cp))
+              .map(([pid, f]) => `${PARTY_MAP[pid] ? PARTY_MAP[pid].short : pid} %${fmtSharePct(f * 100)}`)
+              .join(', ')
+          : '';
+        return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold border border-dashed border-teal-700 bg-teal-50 text-teal-950" title="${escapeHtml(
+          p.name
+        )} (oluşturulan parti): kaynaklarının (${escapeHtml(srcTxt)}) bu gruptaki yeni üyeliğine göre otomatik eklenir; oyunun %${fmtSharePct(sh)}'i bu grupta. Elle eklenip çıkarılamaz.">
+            <span class="w-2 h-2 rounded-full shrink-0" style="background:${p.color}"></span>
+            <span>${escapeHtml(p.short)}</span>${sh < 99.95 ? `<span class="tabular-nums">%${fmtSharePct(sh)}</span>` : ''}<span class="text-[8.5px] opacity-70">oto</span>
+          </span>`;
+      })
+      .join('');
+
   const splitOn = splitVoteLayerIds.has(lid);
   // Pasif partiler yalnızca Baz tarafında (2023 baz oyu Diğer'den ayrılır; bu seçimde hedefleri yoktur)
-  const sidePills = (grp, side, partyList = activeParties, inactive = false) => {
+  const sidePills = (grp, side, partyList = pillParties, inactive = false) => {
     const list = getVoteGroupSideList(grp, side);
     const g = ctxById[grp.id];
     const half = new Set(g ? g.halfBaseMembers || [] : []);
-    const restWhere = inactive && side === 'base' ? "Diğer'de" : 'tekil grupta';
+    const restWhere = 'tekil grupta';
     return partyList
       .map((p) => {
         const inThis = list.includes(p.id);
@@ -632,7 +748,7 @@ function renderLayerGroupCards(layer, activeParties, inactiveParties, effNatBase
               title="${
                 inactive && inThis
                   ? side === 'base'
-                    ? `${escapeHtml(p.name)} (Pasif): 2023 oyu Diğer'den ayrılıp bu grubun bazına sayılır; bu seçimde hedefi yoktur. Çıkarmak için tıklayın.`
+                    ? `${escapeHtml(p.name)} (Pasif): 2023 oyu Diğer'den ayrılıp bu grubun bazına sayılır (gruplara verilmeyen payı kendi tekilinde); bu seçimde hedefi yoktur. Çıkarmak için tıklayın.`
                     : `${escapeHtml(p.name)} (Pasif): şu an hesaba katılmaz; aktifleştirildiğinde bu grubun yeni üyesi olur. Çıkarmak için tıklayın.`
                   : isHalf
                   ? 'Yenide (kısmen) grupsuz: baz oyunun bir kısmı kendi tekil grubunda sayılır. Çıkarmak için tıklayın.'
@@ -715,7 +831,7 @@ function renderLayerGroupCards(layer, activeParties, inactiveParties, effNatBase
       const notes = [];
       if (baseInactiveList.length > 0) {
         notes.push(
-          `Pasif <strong>${baseInactiveList.map((p) => escapeHtml(p.short)).join(', ')}</strong> (baz): 2023 oyu Diğer'den ayrılıp bu grubun bazına sayılır; bu seçimde hedefi yoktur (Diğer'in yeni oyunu gruplara vermek için Diğer'i bölün).`
+          `Pasif <strong>${baseInactiveList.map((p) => escapeHtml(p.short)).join(', ')}</strong> (baz): 2023 oyu Diğer'den ayrılıp bu grubun bazına sayılır; bu seçimde hedefi yoktur (Diğer'in yeni oyunu gruplara vermek için Diğer'i bölün). Gruplara verilmeyen payı kendi tekilinde sayılır; Diğer'in grupsuz yeni oyu pasif tekillere bazlarına göre dağılır.`
         );
       }
       if (newInactiveList.length > 0) {
@@ -737,7 +853,7 @@ function renderLayerGroupCards(layer, activeParties, inactiveParties, effNatBase
                 sp.total > 100.05
                   ? `toplam %${fmtSharePct(sp.total)} → %100'e oranlanır`
                   : sp.total < 99.95
-                    ? `toplam %${fmtSharePct(sp.total)}, kalan %${fmtSharePct(100 - sp.total)} ${isPartyActive(pid) ? 'tekil grupta' : "Diğer'de"}`
+                    ? `toplam %${fmtSharePct(sp.total)}, kalan %${fmtSharePct(100 - sp.total)} tekil grupta`
                     : 'toplam %100';
               return `<strong>${escapeHtml(PARTY_MAP[pid].short)}</strong> bu grupta %${fmtSharePct(sh)} (${rest})`;
             })
@@ -872,7 +988,7 @@ function renderLayerGroupCards(layer, activeParties, inactiveParties, effNatBase
                 <span class="text-[9.5px] tabular-nums text-teal-700">%${simPct.toFixed(1)}</span>
               </span>
             </div>
-            <div class="flex flex-wrap gap-1">${sidePills(grp, 'new')}${inactivePillsFor('new')}</div>
+            <div class="flex flex-wrap gap-1">${sidePills(grp, 'new')}${inactivePillsFor('new')}${autoCustomPills(grp)}</div>
             ${inactiveSelectFor('new')}
           </div>
           ${notesHtml}
@@ -934,6 +1050,8 @@ function setAllVoteLayersCollapsed(collapsed) {
   renderVoteGroupsUI();
 }
 
+let effNatBaseLevel = null; // grup kartları için grup seviyesi ülke bazları (renderVoteGroupsUI içinde güncellenir)
+
 /** Model Ayarları: oy katmanı kartları (alt alta). Her kartta ad, ağırlık, geçiş ayarları ve oy grupları. */
 function renderVoteGroupsUI() {
   const container = document.getElementById('voteLayersContainer');
@@ -941,13 +1059,16 @@ function renderVoteGroupsUI() {
   if (!Array.isArray(state.voteLayers) || state.voteLayers.length === 0) {
     state.voteLayers = getNormalizedVoteLayers(null).map(({ share, ...l }) => l);
   }
-  const layers = getNormalizedVoteLayers(state.voteLayers);
+  // Kartlar state gruplarıyla çizilir; oluşturulan partilerin otomatik üyelikleri hesapta (ctx) eklenir
+  const layers = getNormalizedVoteLayers(state.voteLayers, false);
   const activeParties = getActiveParties();
   const inactiveParties = getInactiveParties();
   const sim = state.sim;
   const baseView = voteGroupBaseViewCard;
   const effNatBase2023 = (sim && sim.effectiveNationalBase) || computeEffectiveNationalBase();
   const effNatBase = baseView === 'calc' ? withCalcProvinceBases(() => computeEffectiveNationalBase()) : effNatBase2023;
+  // Grup seviyesi (oluşturulan partiler yokmuş gibi) ülke geneli bazlar
+  effNatBaseLevel = baseView === 'calc' ? withCalcProvinceBases(() => computeEffectiveNationalBase(), true) : effNatBase2023;
   const natSim = (sim && sim.weightedNational) || effNatBase;
   bindVoteGroupBaseViewToggles();
   const baseCtl = document.getElementById('voteGroupBaseViewCtl');
@@ -1196,6 +1317,7 @@ function getVoteLayerMapBases(layer) {
     state.alliances,
     state.turnoutParty,
     state.turnoutNonVoters,
+    getCustomParties(),
   ]);
   const hit = voteLayerMapCache.get(layer.id);
   if (hit && hit.key === key) return hit.data;
