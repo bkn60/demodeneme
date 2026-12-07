@@ -4023,7 +4023,11 @@ function renderProvinceProof(res, selReg = null) {
   const p2 = PARTY_MAP[top2.id];
   const gap = top1.val - top2.val;
   const dropPool = res.provDropPool || 0;
-  const softPct = sim.swingSoftPct ?? 50;
+  // Çok katmanlıda yumuşak geçiş payı: herhangi bir katmanda yumuşak geçiş varsa düşüş havuzu gösterilir
+  const multiLayerSim = (sim.voteLayers || []).length > 1;
+  const softPct = multiLayerSim
+    ? Math.max(...sim.voteLayers.map((l) => Math.max(l.swingSoftPct, l.hasGroups ? l.swingSoftGroupPct : 0)))
+    : sim.swingSoftPct ?? 50;
   const sharpPct = sim.swingSharpPct ?? 50;
   const blendText = (sharp) =>
     sharp === 0 ? '%100 Yumuşak' : sharp === 100 ? '%100 Keskin' : `%${100 - sharp} Yumuşak + %${sharp} Keskin`;
@@ -4041,7 +4045,7 @@ function renderProvinceProof(res, selReg = null) {
         ? '%100 Keskin Geçiş'
         : `%${softPct} Yumuşak + %${sharpPct} Keskin`;
 
-  const gainChips = !sim.hasMultiMemberVoteGroup && softPct > 0
+  const gainChips = !sim.hasMultiMemberVoteGroup && !multiLayerSim && softPct > 0
     ? getActiveParties().filter((p) => (sim.partyMeta[p.id]?.gainShare || 0) > 0.0005)
         .sort((a, b) => sim.partyMeta[b.id].gainShare - sim.partyMeta[a.id].gainShare)
         .slice(0, 4)
@@ -4073,7 +4077,7 @@ function renderProvinceProof(res, selReg = null) {
         ${topBlendCompareHtml}
         ${
           softPct > 0 && dropPool > 0.005
-            ? `<br />Yumuşak geçişte ${sim.hasMultiMemberVoteGroup ? 'düşen grupların' : 'düşen partilerin'} bıraktığı oy havuzu: <strong>${dropPool.toFixed(2)} puan</strong>${
+            ? `<br />Yumuşak geçişte ${multiLayerSim ? 'katmanlarda düşen parti/grupların (ağırlıklı)' : sim.hasMultiMemberVoteGroup ? 'düşen grupların' : 'düşen partilerin'} bıraktığı oy havuzu: <strong>${dropPool.toFixed(2)} puan</strong>${
                 gainChips ? ` (Artan payları: ${gainChips})` : ''
               }.`
             : ''
