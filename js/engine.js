@@ -1901,6 +1901,74 @@ function computeGroupNationalBase(activeIds, inactiveIds) {
 // anahtar: gruba atanmış pasif parti listesi — her katmanın kendi listesi olabilir)
 let voteGroupTargetShareBases = null;
 
+/** Grubun bir taraftaki ('new' | 'base') parti payı (0-1). Pay girilmemişse %100. */
+function getVoteGroupShare(grp, side, pid) {
+  const useBase = side === 'base' && Array.isArray(grp.baseMembers);
+  const map = useBase ? grp.baseShares : grp.memberShares;
+  const raw = map && map[pid] !== undefined && map[pid] !== null && map[pid] !== '' ? Number(map[pid]) : 100;
+  return Number.isFinite(raw) ? Math.max(0, Math.min(100, raw)) / 100 : 1;
+}
+
+/** Bölünmüş parti parçalarının (birim anahtarlarının) bölge değerlerini partinin değerinden türetir. */
+function expandVoteGroupUnits(baseObj, unitMap) {
+  if (!unitMap || !baseObj) return baseObj;
+  const keys = Object.keys(unitMap);
+  if (keys.length === 0) return baseObj;
+  const out = { ...baseObj };
+  for (const key of keys) out[key] = unitMap[key].share * (Number(baseObj[unitMap[key].pid]) || 0);
+  return out;
+}
+
+/** Partiler arası geçiş matrislerine parça anahtarlarını ekler (parça = pay × parti, her bölgede aynı oran). */
+function augmentBlendWithUnits(blend, regionsList, unitMap) {
+  const keys = Object.keys(unitMap || {});
+  if (keys.length === 0) return;
+  for (const mat of [blend.mashupMatrix, blend.softMatrix, blend.sharpMatrix]) {
+    if (!mat) continue;
+    for (const rg of regionsList) {
+      const row = mat[rg.id];
+      if (!row) continue;
+      for (const key of keys) row[key] = unitMap[key].share * (row[unitMap[key].pid] || 0);
+    }
+  }
+}
+
+/**
+ * Parça anahtarlarını partiye toplar. Dönüş: ana matristeki parça değerleri ({ bölge: { anahtar: değer } })
+ * ve her parçanın bölgedeki parti oyu içindeki payı.
+ */
+function foldVoteGroupUnits(regionsList, mainMatrix, otherMatrices, unitMap) {
+  const keys = Object.keys(unitMap || {});
+  const unitVals = {};
+  const unitShare = {};
+  if (keys.length === 0) return { unitVals, unitShare };
+  for (const mat of [mainMatrix, ...otherMatrices]) {
+    if (!mat) continue;
+    for (const rg of regionsList) {
+      const row = mat[rg.id];
+      if (!row) continue;
+      if (mat === mainMatrix) unitVals[rg.id] = {};
+      for (const key of keys) {
+        if (row[key] === undefined) continue;
+        const pid = unitMap[key].pid;
+        if (mat === mainMatrix) unitVals[rg.id][key] = row[key] || 0;
+        row[pid] = (row[pid] || 0) + (row[key] || 0);
+        delete row[key];
+      }
+    }
+  }
+  for (const rg of regionsList) {
+    const row = mainMatrix[rg.id] || {};
+    const uv = unitVals[rg.id] || {};
+    unitShare[rg.id] = {};
+    for (const key of keys) {
+      const tot = row[unitMap[key].pid] || 0;
+      unitShare[rg.id][key] = tot > 1e-12 ? (uv[key] || 0) / tot : unitMap[key].share;
+    }
+  }
+  return { unitVals, unitShare };
+}
+
 function buildVoteGroups(voteGroupsInput, sampledNational, activePartiesInput = null, effNatBaseInput = null) {
   const activeParties = activePartiesInput || (typeof getActiveParties === 'function' ? getActiveParties() : PARTIES);
   const activeSet = new Set(activeParties.map((p) => p.id));
@@ -1908,10 +1976,11 @@ function buildVoteGroups(voteGroupsInput, sampledNational, activePartiesInput = 
   // Bir gruba (baz ya da yeni) atanmış pasif partiler: baz oyları Diğer'den ayrılır ve
   // hedefleri Diğer'in hedefinden, Diğer'deki baz payları oranında ayrılır.
   const inactiveBaseIdList = getAssignedInactiveBaseIds(voteGroupsInput, activeIdList);
-  const effNatBase =
-    inactiveBaseIdList.length > 0
+  const effNatBase = {
+    ...(inactiveBaseIdList.length > 0
       ? computeGroupNationalBase(activeIdList, inactiveBaseIdList)
-      : effNatBaseInput || computeEffectiveNationalBase(activeIdList);
+      : effNatBaseInput || computeEffectiveNationalBase(activeIdList)),
+  };
 
   // Pasif partinin baz grubu (baz tarafında ilk grup) ve hedef grubu (yeni tarafta bir gruptaysa
   // o grup, değilse baz grubu)
@@ -1944,16 +2013,78 @@ function buildVoteGroups(voteGroupsInput, sampledNational, activePartiesInput = 
     targetNational.diger = Math.max(0, digerNow - taken);
   }
 
-  // Üyelikler (her parti her tarafta en fazla bir grupta)
+  // Aktif partilerin grup payları: bir parti her tarafta birden fazla gruba bölünebilir
+  // (toplam %100'ü aşarsa %100'e oranlanır; %100'den azsa kalan pay partinin tekil grubundadır)
+  const newSharesByPid = {};
+  const baseSharesByPid = {};
+  for (const grp of voteGroupsInput || []) {
+    for (const pid of new Set(grp.members || [])) {
+      if (!activeSet.has(pid)) continue;
+      const s = getVoteGroupShare(grp, 'new', pid);
+      if (s > 1e-9) (newSharesByPid[pid] = newSharesByPid[pid] || []).push({ gid: grp.id, s });
+    }
+    for (const pid of new Set(getVoteGroupBaseMembers(grp))) {
+      if (!activeSet.has(pid)) continue;
+      const s = getVoteGroupShare(grp, 'base', pid);
+      if (s > 1e-9) (baseSharesByPid[pid] = baseSharesByPid[pid] || []).push({ gid: grp.id, s });
+    }
+  }
+  for (const lists of [newSharesByPid, baseSharesByPid]) {
+    for (const pid of Object.keys(lists)) {
+      const tot = lists[pid].reduce((a, x) => a + x.s, 0);
+      if (tot > 1 + 1e-9) for (const x of lists[pid]) x.s /= tot;
+    }
+  }
+
+  // Üyelikler (ilk grup; arayüz ve eski çağrılar için)
   const memberToVoteGroup = {};
   const baseMemberToVoteGroup = {};
-  for (const grp of voteGroupsInput || []) {
-    for (const pid of grp.members || []) {
-      if (activeSet.has(pid) && !memberToVoteGroup[pid]) memberToVoteGroup[pid] = grp.id;
+  for (const pid of Object.keys(newSharesByPid)) memberToVoteGroup[pid] = newSharesByPid[pid][0].gid;
+  for (const pid of Object.keys(baseSharesByPid)) baseMemberToVoteGroup[pid] = baseSharesByPid[pid][0].gid;
+
+  // Bölünmüş partiler için parça anahtarları (parti~grup); tam tek üyelikte anahtar partinin kendisidir
+  const unitMap = {};
+  const memberKeyOf = {};
+  const partInfo = {};
+  for (const pid of activeIdList) {
+    const nl = newSharesByPid[pid] || [];
+    const bl = baseSharesByPid[pid] || [];
+    const N = Math.min(1, nl.reduce((a, x) => a + x.s, 0));
+    const B = Math.min(1, bl.reduce((a, x) => a + x.s, 0));
+    const rN = N >= 1 - 1e-9 ? 0 : 1 - N;
+    const rB = B >= 1 - 1e-9 ? 0 : 1 - B;
+    const whole = nl.length === 1 && rN === 0;
+    if (whole) {
+      memberKeyOf[`${nl[0].gid}|${pid}`] = pid;
+    } else {
+      for (const x of nl) {
+        const key = `${pid}~${x.gid}`;
+        unitMap[key] = { pid, share: x.s, groupId: x.gid };
+        memberKeyOf[`${x.gid}|${pid}`] = key;
+      }
     }
-    for (const pid of getVoteGroupBaseMembers(grp)) {
-      if (activeSet.has(pid) && !baseMemberToVoteGroup[pid]) baseMemberToVoteGroup[pid] = grp.id;
+    // Tekil kalan pay (yeni) ve baz payı: yenide kalan pay varken bazda pay kalmadıysa, tekil grup
+    // kalan yeni payının yarısı kadar baz alır (grupların baz ağırlıkları orantılı küçülür)
+    let singleKey = null;
+    let sBase = rB;
+    let scale = 1;
+    let half = false;
+    if (rN > 1e-9) {
+      singleKey = nl.length > 0 ? `${pid}~sg` : pid;
+      if (nl.length > 0) unitMap[singleKey] = { pid, share: rN, groupId: `sg_${pid}` };
+      sBase = Math.max(rB, rN / 2);
+      if (sBase > rB + 1e-12 && B > 1e-12) {
+        scale = (1 - sBase) / B;
+        half = true;
+      }
     }
+    partInfo[pid] = { N, B, rN, rB, sBase, scale, half, singleKey };
+  }
+  const unitIds = Object.keys(unitMap);
+  for (const key of unitIds) {
+    const u = unitMap[key];
+    targetNational[key] = u.share * (Number(targetNational[u.pid]) || 0);
+    effNatBase[key] = u.share * (Number(effNatBase[u.pid]) || 0);
   }
 
   const customGroups = [];
@@ -1977,15 +2108,21 @@ function buildVoteGroups(voteGroupsInput, sampledNational, activePartiesInput = 
       ratio: base > 0.01 ? target / base : 1,
     };
   };
+  const memberPartyOf = (key) => (unitMap[key] ? unitMap[key].pid : key);
+  const memberShareOf = (key) => (unitMap[key] ? unitMap[key].share : 1);
 
   for (const grp of voteGroupsInput || []) {
-    // Yeni üyeler: aktif üyeler + hedefi bu gruba sayılan pasif partiler (sonuçta Diğer'e yazılır)
+    // Yeni üyeler: aktif üyeler (bölünmüşse parça anahtarı) + hedefi bu gruba sayılan pasif partiler
     const pseudoMembers = inactiveBaseIdList.filter((pid) => inactiveTargetOwner[pid] === grp.id);
-    const members = [
-      ...(grp.members || []).filter((pid) => memberToVoteGroup[pid] === grp.id),
-      ...pseudoMembers,
-    ];
-    const baseMembers = getVoteGroupBaseMembers(grp).filter((pid) => baseMemberToVoteGroup[pid] === grp.id);
+    const activeMembers = [];
+    for (const pid of new Set(grp.members || [])) {
+      const key = memberKeyOf[`${grp.id}|${pid}`];
+      if (key && !activeMembers.includes(key)) activeMembers.push(key);
+    }
+    const members = [...activeMembers, ...pseudoMembers];
+    const baseMembers = (baseSharesByPid ? [...new Set(getVoteGroupBaseMembers(grp))] : []).filter((pid) =>
+      (baseSharesByPid[pid] || []).some((x) => x.gid === grp.id)
+    );
     const inactiveMembers = [...new Set([...(grp.members || []), ...getVoteGroupBaseMembers(grp)])].filter(
       (pid) => PARTY_MAP[pid] && !activeSet.has(pid)
     );
@@ -1995,19 +2132,24 @@ function buildVoteGroups(voteGroupsInput, sampledNational, activePartiesInput = 
     const baseWeights = {};
     for (const pid of inactiveBaseMembers) baseWeights[pid] = 1;
     const halfBaseMembers = [];
+    const splitBaseMembers = [];
     for (const pid of baseMembers) {
-      // Yenide hiçbir grupta değilse baz oyunun yarısı bu grupta kalır
-      const half = !memberToVoteGroup[pid];
-      baseWeights[pid] = half ? 0.5 : 1;
-      if (half) halfBaseMembers.push(pid);
+      const info = partInfo[pid];
+      const x = baseSharesByPid[pid].find((y) => y.gid === grp.id);
+      baseWeights[pid] = x.s * info.scale;
+      if (info.half) halfBaseMembers.push(pid);
+      if (x.s < 1 - 1e-9) splitBaseMembers.push(pid);
     }
     const gObj = makeGroup({
       id: grp.id,
       name: grp.name,
       color: grp.color,
       members,
+      memberParty: Object.fromEntries(members.map((k) => [k, memberPartyOf(k)])),
+      memberShare: Object.fromEntries(members.map((k) => [k, memberShareOf(k)])),
       baseMembers,
       halfBaseMembers,
+      splitBaseMembers,
       baseWeights,
       inactiveMembers,
       inactiveBaseMembers,
@@ -2019,24 +2161,27 @@ function buildVoteGroups(voteGroupsInput, sampledNational, activePartiesInput = 
   }
 
   for (const p of activeParties) {
-    if (!memberToVoteGroup[p.id]) {
-      // Yenide grupsuz: tekil grup (bazda bir gruptaysa baz oyunun yarısıyla)
-      const inBaseGroup = Boolean(baseMemberToVoteGroup[p.id]);
+    const info = partInfo[p.id];
+    if (info.rN > 1e-9) {
+      // Yenide (tamamen ya da kısmen) grupsuz pay: tekil grup
+      const key = info.singleKey;
       allGroups.push(
         makeGroup({
           id: `sg_${p.id}`,
           name: p.short,
           color: p.color,
-          members: [p.id],
+          members: [key],
+          memberParty: { [key]: p.id },
+          memberShare: { [key]: memberShareOf(key) },
           baseMembers: [p.id],
-          halfBaseMembers: inBaseGroup ? [p.id] : [],
-          baseWeights: { [p.id]: inBaseGroup ? 0.5 : 1 },
+          halfBaseMembers: info.half ? [p.id] : [],
+          baseWeights: { [p.id]: info.sBase },
           inactiveMembers: [],
           isCustom: false,
         })
       );
-    } else if (!baseMemberToVoteGroup[p.id]) {
-      // Yenide bir grupta, bazda grupsuz: baz oyu hedefi 0 olan kalıntı grupta sayılır
+    } else if (info.sBase > 1e-9) {
+      // Yenide tamamen gruplarda, bazda (kısmen) grupsuz: baz oyu hedefi 0 olan kalıntı grupta sayılır
       allGroups.push(
         makeGroup({
           id: `sr_${p.id}`,
@@ -2045,7 +2190,7 @@ function buildVoteGroups(voteGroupsInput, sampledNational, activePartiesInput = 
           members: [],
           baseMembers: [p.id],
           halfBaseMembers: [],
-          baseWeights: { [p.id]: 1 },
+          baseWeights: { [p.id]: info.sBase },
           inactiveMembers: [],
           isCustom: false,
           isBaseRemnant: true,
@@ -2074,17 +2219,24 @@ function buildVoteGroups(voteGroupsInput, sampledNational, activePartiesInput = 
     );
   }
 
-  const hasMultiMemberVoteGroup = allGroups.some((g) => g.isMulti || !g.simple || (g.inactiveBaseMembers || []).length > 0);
+  const hasMultiMemberVoteGroup =
+    unitIds.length > 0 || allGroups.some((g) => g.isMulti || !g.simple || (g.inactiveBaseMembers || []).length > 0);
   return {
     allGroups,
     customGroups,
     memberToVoteGroup,
     baseMemberToVoteGroup,
+    newSharesByPid,
+    baseSharesByPid,
+    partInfo,
+    unitMap,
+    unitIds,
     inactiveBaseIds: inactiveBaseIdList,
     pseudoIds: inactiveBaseIdList,
     targetNational,
     groupNationalBase: effNatBase,
     provPseudoShare: {},
+    provUnitShare: {},
     hasMultiMemberVoteGroup,
   };
 }
@@ -2233,6 +2385,13 @@ function computeTurnoutAdjustedData(settings) {
  * sonuçlardaki karşılaştırma alanları (baz oran, fark, 2023 birincisi, el değiştirme) orijinal
  * 2023 bazlarıyla yeniden hesaplanır. Hesapta kullanılan bazlar *Calc alanlarında saklanır.
  */
+/** Grup üyesinin (bölünmüşse parçanın) baz oyu: parça = pay × partinin baz oyu. */
+function voteGroupMemberBaseOf(memberParty, memberShare, key, baseObj) {
+  const pid = (memberParty && memberParty[key]) || key;
+  const sh = memberShare && memberShare[key] !== undefined ? memberShare[key] : 1;
+  return sh * (Number(baseObj[pid]) || 0);
+}
+
 function applyDisplayBases2023(sim) {
   const ids = sim.activePartyIds || getActivePartyIds();
   // Katmanların gruba atanmış pasif partileri farklı olabilir: grup bazları her girdinin kendi listesiyle
@@ -2261,7 +2420,7 @@ function applyDisplayBases2023(sim) {
       const ebG = ebGFor(g.inactIds || stat?.inactIds || []);
       g.basePct = sumWeighted(bw, (pid) => ebG[pid] || 0);
       g.diffPct = g.simPct - g.basePct;
-      if (g.memberBase) for (const pid of members) g.memberBase[pid] = ebG[pid] || 0;
+      if (g.memberBase) for (const pid of members) g.memberBase[pid] = voteGroupMemberBaseOf(g.memberParty || stat?.memberParty, g.memberShare || stat?.memberShare, pid, ebG);
     }
   };
 
@@ -2277,7 +2436,7 @@ function applyDisplayBases2023(sim) {
     g.base = g.baseWeights
       ? sumWeighted(g.baseWeights, (pid) => natG[pid] || 0)
       : (g.members || []).reduce((a, pid) => a + (natG[pid] || 0), 0);
-    g.memberBase = (g.members || []).reduce((a, pid) => a + (natG[pid] || 0), 0);
+    g.memberBase = (g.members || []).reduce((a, pid) => a + voteGroupMemberBaseOf(g.memberParty, g.memberShare, pid, natG), 0);
   }
 
   // İller
@@ -2449,7 +2608,9 @@ function computeDistrictLayer(lr, env) {
   const allGroupIds = allGroups.map((g) => g.id);
   // Gruba atanmış pasif partiler Diğer'den ayrılmış il / ilçe bazları
   const inactIds = voteGroupCtx.inactiveBaseIds || [];
-  const provGroupBase = computeGroupRegionBase(provObj.base, provBase, inactIds);
+  const unitMap = voteGroupCtx.unitMap || {};
+  const unitIds = voteGroupCtx.unitIds || [];
+  const provGroupBase = expandVoteGroupUnits(computeGroupRegionBase(provObj.base, provBase, inactIds), unitMap);
   // İl sonucundaki Diğer, katmanın gruplarında hesaplanan pasif partilerin paylarına ayrılır
   const pseudoIds = voteGroupCtx.pseudoIds || [];
   const pShare = (voteGroupCtx.provPseudoShare && voteGroupCtx.provPseudoShare[provId]) || {};
@@ -2463,9 +2624,18 @@ function computeDistrictLayer(lr, env) {
     }
     provSimG.diger = Math.max(0, d - taken);
   }
+  // Bölünmüş partilerin il sonucu, katmanın il hesabındaki parça paylarıyla parçalara ayrılır
+  const uShare = (voteGroupCtx.provUnitShare && voteGroupCtx.provUnitShare[provId]) || {};
+  for (const key of unitIds) {
+    const u = unitMap[key];
+    provSimG[key] = (Number(provSimVotes[u.pid]) || 0) * (uShare[key] !== undefined ? uShare[key] : u.share);
+  }
   const distGroupBaseById = {};
   for (const dist of districts) {
-    distGroupBaseById[dist.id] = computeGroupRegionBase(dist.base, distEffBaseById[dist.id], inactIds);
+    distGroupBaseById[dist.id] = expandVoteGroupUnits(
+      computeGroupRegionBase(dist.base, distEffBaseById[dist.id], inactIds),
+      unitMap
+    );
   }
 
   const groupProvBase = {};
@@ -2515,6 +2685,7 @@ function computeDistrictLayer(lr, env) {
     35,
     0.002
   );
+  augmentBlendWithUnits(partyBlendDist, districts, unitMap);
 
   // AŞAMA 2: Grubun partileri, partiler arası sonuçtan grubun ilçe oyuna uydurulur
   const matrix = out.matrix;
@@ -2548,6 +2719,9 @@ function computeDistrictLayer(lr, env) {
       for (const pid of g.members) matrix[dist.id][pid] = subBlended.mashupSub[dist.id][pid] || 0;
     }
   }
+
+  // Bölünmüş partilerin parçaları partiye toplanır
+  if (unitIds.length > 0) out.unitValByDist = foldVoteGroupUnits(districts, matrix, [], unitMap).unitVals;
 
   // Gruplarda hesaplanan pasif partilerin ilçe oyları Diğer'e yazılır
   if (pseudoIds.length > 0) {
@@ -2682,6 +2856,8 @@ function computeDistrictSimulation(provId, provSimVotes, layerResults, districtU
           name: g.name,
           color: g.color,
           members: g.members,
+          memberParty: g.memberParty || null,
+          memberShare: g.memberShare || null,
           baseWeights: g.baseWeights,
           simple: g.simple,
           basePct,
@@ -2902,8 +3078,12 @@ function computeProvinceLayer(layer, env) {
   const voteGroupCtx = buildVoteGroups(layer.groups || [], sampledNational, activeParties, nationalBaseByParty);
   const provGroupBaseById = {};
   for (const prov of PROVINCES) {
-    provGroupBaseById[prov.id] = computeGroupRegionBase(prov.base, provEffBaseById[prov.id], voteGroupCtx.inactiveBaseIds);
+    provGroupBaseById[prov.id] = expandVoteGroupUnits(
+      computeGroupRegionBase(prov.base, provEffBaseById[prov.id], voteGroupCtx.inactiveBaseIds),
+      voteGroupCtx.unitMap
+    );
   }
+  let unitValByProv = {};
 
   let matrix = {};
   let softMatrix = null;
@@ -2988,6 +3168,8 @@ function computeProvinceLayer(layer, env) {
       45,
       0.002
     );
+    // Bölünmüş partilerin parçaları: partinin sonucundan her yerde aynı oranla
+    augmentBlendWithUnits(partyBlendProv, PROVINCES, voteGroupCtx.unitMap);
 
     // AŞAMA 2: Her çok üyeli grubun partileri, partiler arası sonuçtan grubun il oyuna uydurulur
     softMatrix = swingSoftPct > 0 || swingSoftGroupPct > 0 ? {} : null;
@@ -3041,6 +3223,13 @@ function computeProvinceLayer(layer, env) {
       }
     }
 
+    // Bölünmüş partilerin parçaları partiye toplanır (parçaların il payları ilçe hesabı ve döküm için saklanır)
+    if ((voteGroupCtx.unitIds || []).length > 0) {
+      const folded = foldVoteGroupUnits(PROVINCES, matrix, [mashupMatrix, softMatrix, sharpMatrix], voteGroupCtx.unitMap);
+      unitValByProv = folded.unitVals;
+      voteGroupCtx.provUnitShare = folded.unitShare;
+    }
+
     // Gruplarda hesaplanan pasif partilerin oyları Diğer'e yazılır (il payları ilçe hesabı ve döküm için saklanır)
     const pseudoIds = voteGroupCtx.pseudoIds || [];
     if (pseudoIds.length > 0) {
@@ -3084,6 +3273,7 @@ function computeProvinceLayer(layer, env) {
     groupSimByProv,
     groupInternalDropByProv,
     provGroupBaseById,
+    unitValByProv,
     ipfStage1Iterations,
     ipfStage2Iterations,
     ipfMaxErrPct,
@@ -3105,6 +3295,11 @@ function buildLayerProvinceGroupBreakdown(lr, provId) {
     const memberSim = {};
     for (const pid of g.members) {
       memberBase[pid] = lr.provGroupBaseById[provId][pid] || 0;
+      // Bölünmüş partinin parçası: katmanın il sonucundaki parça oyu
+      if (ctx.unitMap && ctx.unitMap[pid]) {
+        memberSim[pid] = (lr.unitValByProv[provId] && lr.unitValByProv[provId][pid]) || 0;
+        continue;
+      }
       // Pasif parti (sonuçta Diğer'in içinde): il payı oranında gösterilir
       memberSim[pid] = row[pid] !== undefined ? row[pid] || 0 : (row.diger || 0) * (pShare[pid] || 0);
     }
@@ -3117,6 +3312,8 @@ function buildLayerProvinceGroupBreakdown(lr, provId) {
       name: g.name,
       color: g.color,
       members: g.members,
+      memberParty: g.memberParty || null,
+      memberShare: g.memberShare || null,
       baseWeights: g.baseWeights,
       simple: g.simple,
       basePct,
@@ -3599,10 +3796,11 @@ function runSimulationCore() {
         layerName: lr.layerName,
         layerShare: lr.share,
         inactIds: ctx.inactiveBaseIds || [],
-        simTotalPct: g.members.reduce(
-          (acc, m) => acc + (weightedNational[m] !== undefined ? weightedNational[m] || 0 : ctx.targetNational[m] || 0),
-          0
-        ),
+        simTotalPct: g.members.reduce((acc, m) => {
+          const u = ctx.unitMap && ctx.unitMap[m];
+          if (u) return acc + (weightedNational[u.pid] || 0) * u.share;
+          return acc + (weightedNational[m] !== undefined ? weightedNational[m] || 0 : ctx.targetNational[m] || 0);
+        }, 0),
       });
     }
   }

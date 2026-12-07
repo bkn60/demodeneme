@@ -406,6 +406,42 @@ function getVoteGroupSideList(grp, side) {
   return side === 'base' ? (Array.isArray(grp.baseMembers) ? grp.baseMembers : grp.members || []) : grp.members || [];
 }
 
+/** Bölerek üyelik modu açık katmanlar (yalnızca arayüz tercihi; sonucu değiştirmez). */
+const splitVoteLayerIds = new Set();
+
+function voteGroupShareField(side) {
+  return side === 'base' ? 'baseShares' : 'memberShares';
+}
+
+/** Partinin gruptaki payı (%; girilmemişse 100). */
+function getVoteGroupUiShare(grp, side, pid) {
+  const map = grp[voteGroupShareField(side)];
+  const v = map && map[pid] !== undefined ? Number(map[pid]) : 100;
+  return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 100;
+}
+
+function setVoteGroupUiShare(grp, side, pid, val) {
+  const f = voteGroupShareField(side);
+  if (val >= 100 - 1e-9) {
+    if (grp[f]) {
+      delete grp[f][pid];
+      if (Object.keys(grp[f]).length === 0) delete grp[f];
+    }
+    return;
+  }
+  if (!grp[f]) grp[f] = {};
+  grp[f][pid] = Math.round(val * 10) / 10;
+}
+
+/** Partinin bir katmanda bir taraftaki grup üyelikleri ve pay toplamı. */
+function getPartySideSplit(layer, side, pid) {
+  const list = (layer.groups || []).filter((g) => getVoteGroupSideList(g, side).includes(pid));
+  const total = list.reduce((a, g) => a + getVoteGroupUiShare(g, side, pid), 0);
+  return { groups: list, count: list.length, total };
+}
+
+const fmtSharePct = (v) => (Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) : v.toFixed(1));
+
 /** Bir katmanın Yumuşak ↔ Keskin kaydırıcıları (Partiler arası / Gruplar arası). */
 function renderLayerSwingBlock(layer, target) {
   const key = target === 'group' ? 'swingSharpRatioGroups' : 'swingSharpRatio';
@@ -471,6 +507,7 @@ function renderLayerGroupCards(layer, activeParties, inactiveParties, effNatBase
   const ctx = buildVoteGroups(groups, natSim, activeParties, effNatBase);
   const ctxById = Object.fromEntries(ctx.allGroups.map((g) => [g.id, g]));
 
+  const splitOn = splitVoteLayerIds.has(lid);
   const sidePills = (grp, side) => {
     const list = getVoteGroupSideList(grp, side);
     const g = ctxById[grp.id];
@@ -478,19 +515,42 @@ function renderLayerGroupCards(layer, activeParties, inactiveParties, effNatBase
     return activeParties
       .map((p) => {
         const inThis = list.includes(p.id);
+        const split = getPartySideSplit(layer, side, p.id);
+        const share = inThis ? getVoteGroupUiShare(grp, side, p.id) : 100;
+        const showShare = inThis && (splitOn || split.count > 1 || share < 100);
         const inOther = !inThis && groups.some((o) => o.id !== grp.id && getVoteGroupSideList(o, side).includes(p.id));
         const isHalf = side === 'base' && inThis && half.has(p.id);
         const onCls =
           side === 'base' ? 'bg-slate-700 text-white border-slate-700 shadow-xs' : 'bg-teal-900 text-white border-teal-900 shadow-xs';
         const sideText = side === 'base' ? 'baz' : 'yeni';
-        return `
+        const shareBox = showShare
+          ? `<input
+                type="number"
+                min="0"
+                max="100"
+                step="1"
+                value="${fmtSharePct(share)}"
+                data-vg-share="${grp.id}"
+                data-layer-id="${lid}"
+                data-vg-side="${side}"
+                data-party-id="${p.id}"
+                class="w-10 px-0.5 py-0 -ml-px rounded-r-md border text-[10px] font-bold tabular-nums text-right focus:outline-none focus:ring-1 focus:ring-teal-500 ${
+                  side === 'base' ? 'border-slate-700 text-slate-800' : 'border-teal-900 text-teal-950'
+                }"
+                title="${escapeHtml(p.short)} ${sideText} oyunun bu gruptaki payı (%). Toplam: %${fmtSharePct(split.total)}${
+                  split.total < 99.95 ? ` · kalan %${fmtSharePct(100 - split.total)} tekil grupta` : ''
+                }. 0 girilirse gruptan çıkar."
+                aria-label="${escapeHtml(p.short)} ${sideText} payı"
+              />`
+          : '';
+        return `${showShare ? '<span class="inline-flex items-stretch">' : ''}
             <button
               type="button"
               data-vg-toggle="${grp.id}"
               data-layer-id="${lid}"
               data-vg-side="${side}"
               data-party-id="${p.id}"
-              class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold border transition ${
+              class="inline-flex items-center gap-1 px-1.5 py-0.5 ${showShare ? 'rounded-l-md' : 'rounded-md'} text-[10px] font-bold border transition ${
                 inThis
                   ? onCls
                   : inOther
@@ -499,17 +559,19 @@ function renderLayerGroupCards(layer, activeParties, inactiveParties, effNatBase
               }"
               title="${
                 isHalf
-                  ? 'Yenide grupsuz: baz oyunun yarısı bu grupta, yarısı kendi tekil grubunda sayılır. Çıkarmak için tıklayın.'
+                  ? 'Yenide (kısmen) grupsuz: baz oyunun bir kısmı kendi tekil grubunda sayılır. Çıkarmak için tıklayın.'
                   : inThis
                     ? `Grubun ${sideText} üyeliğinden çıkar`
                     : inOther
-                      ? `Başka grubun ${sideText} üyeliğinden buraya taşı`
+                      ? splitOn
+                        ? `Bölerek bu grubun ${sideText} üyeliğine de ekle (diğer gruptaki payı korunur)`
+                        : `Başka grubun ${sideText} üyeliğinden buraya taşı (bölmek için ✂ Bölerek üyelik)`
                       : `Grubun ${sideText} üyeliğine ekle`
               }"
             >
               <span class="w-2 h-2 rounded-full shrink-0" style="background:${p.color}"></span>
-              <span>${escapeHtml(p.short)}</span>${isHalf ? '<span class="text-[8.5px] opacity-80">½</span>' : ''}
-            </button>
+              <span>${escapeHtml(p.short)}</span>${isHalf && !showShare ? '<span class="text-[8.5px] opacity-80">½</span>' : ''}
+            </button>${shareBox}${showShare ? '</span>' : ''}
           `;
       })
       .join('');
@@ -534,7 +596,10 @@ function renderLayerGroupCards(layer, activeParties, inactiveParties, effNatBase
         : `%${basePct.toFixed(1)} → %${simPct.toFixed(1)} (${diffSign}${diffPct.toFixed(1)})`;
       const isSame =
         !Array.isArray(grp.baseMembers) ||
-        (grp.baseMembers.length === (grp.members || []).length && grp.baseMembers.every((m) => grp.members.includes(m)));
+        (grp.baseMembers.length === (grp.members || []).length &&
+          grp.baseMembers.every(
+            (m) => grp.members.includes(m) && getVoteGroupUiShare(grp, 'base', m) === getVoteGroupUiShare(grp, 'new', m)
+          ));
 
       const inactiveAssignedPills = inactiveMembers
         .map((pid) => {
@@ -592,16 +657,55 @@ function renderLayerGroupCards(layer, activeParties, inactiveParties, effNatBase
           );
         }
       }
-      if (g && g.halfBaseMembers.length > 0) {
+      // Bölünmüş üyeler: taraf başına pay toplamı ve tekil grupta kalan pay
+      for (const side of ['new', 'base']) {
+        const parts = getVoteGroupSideList(grp, side)
+          .filter((pid) => isPartyActive(pid) && PARTY_MAP[pid])
+          .map((pid) => ({ pid, sp: getPartySideSplit(layer, side, pid), sh: getVoteGroupUiShare(grp, side, pid) }))
+          .filter((x) => x.sp.count > 1 || x.sh < 100);
+        if (parts.length === 0) continue;
         notes.push(
-          `<strong>${g.halfBaseMembers.map((m) => escapeHtml(PARTY_MAP[m].short)).join(', ')}</strong> yenide grupsuz: baz oyunun yarısı bu grupta, yarısı kendi tekil grubunda sayılır.`
+          `Bölünmüş (${side === 'base' ? 'baz' : 'yeni'}): ${parts
+            .map(({ pid, sp, sh }) => {
+              const rest =
+                sp.total > 100.05
+                  ? `toplam %${fmtSharePct(sp.total)} → %100'e oranlanır`
+                  : sp.total < 99.95
+                    ? `toplam %${fmtSharePct(sp.total)}, kalan %${fmtSharePct(100 - sp.total)} tekil grupta`
+                    : 'toplam %100';
+              return `<strong>${escapeHtml(PARTY_MAP[pid].short)}</strong> bu grupta %${fmtSharePct(sh)} (${rest})`;
+            })
+            .join('; ')}.`
+        );
+      }
+      for (const m of (g && g.halfBaseMembers) || []) {
+        const info = (ctx.partInfo && ctx.partInfo[m]) || {};
+        const rN = (info.rN ?? 1) * 100;
+        const single = (info.sBase ?? 0.5) * 100;
+        const inGrp = (g.baseWeights[m] || 0) * 100;
+        const entered = getVoteGroupUiShare(grp, 'base', m);
+        notes.push(
+          rN >= 99.95 && entered >= 100
+            ? `<strong>${escapeHtml(PARTY_MAP[m].short)}</strong> yenide grupsuz: baz oyunun yarısı bu grupta, yarısı kendi tekil grubunda sayılır.`
+            : `<strong>${escapeHtml(PARTY_MAP[m].short)}</strong> yenide %${fmtSharePct(rN)} tekil kalıyor: baz oyunun %${fmtSharePct(single)}'i (yeni tekil payın yarısı) tekil grubunda sayılır; bu gruptaki baz payı %${fmtSharePct(entered)} → %${fmtSharePct(inGrp)}.`
         );
       }
       if (g) {
-        const remnants = g.members.filter((m) => !ctx.baseMemberToVoteGroup[m]);
+        const memberPids = [...new Set(g.members.map((m) => (g.memberParty && g.memberParty[m]) || m))].filter(
+          (pid) => isPartyActive(pid)
+        );
+        const remnants = memberPids.filter((pid) => {
+          const info = ctx.partInfo && ctx.partInfo[pid];
+          return info && info.rN <= 1e-9 && info.sBase > 1e-9;
+        });
         if (remnants.length > 0) {
           notes.push(
-            `<strong>${remnants.map((m) => escapeHtml(PARTY_MAP[m].short)).join(', ')}</strong> bazda grupsuz: baz oyu gruplar arası hesapta kendi başına (hedefi 0) sayılır, oyu bu grubun hedefine katılır.`
+            `<strong>${remnants
+              .map((m) => {
+                const sb = ctx.partInfo[m].sBase;
+                return `${escapeHtml(PARTY_MAP[m].short)}${sb < 0.9995 ? ` (%${fmtSharePct(sb * 100)})` : ''}`;
+              })
+              .join(', ')}</strong> bazda (kısmen) grupsuz: bu baz oyu gruplar arası hesapta kendi başına (hedefi 0) sayılır, oyu yeni gruplarının hedefine katılır.`
           );
         }
         if (g.members.length === 0 && g.baseMembers.length > 0) {
@@ -838,7 +942,18 @@ function renderVoteGroupsUI() {
                     <span class="w-2 h-2 rounded-full bg-teal-600"></span>
                     <span class="text-xs font-extrabold text-teal-950">Oy Dağıtım Grupları</span>
                   </div>
-                  <div class="flex items-center gap-1">
+                  <div class="flex flex-wrap items-center gap-1">
+                    <button
+                      type="button"
+                      data-vl-split="${layer.id}"
+                      aria-pressed="${splitVoteLayerIds.has(layer.id) ? 'true' : 'false'}"
+                      class="px-2 py-0.5 rounded-md text-[10px] font-bold border transition ${
+                        splitVoteLayerIds.has(layer.id)
+                          ? 'bg-teal-700 text-white border-teal-700 hover:bg-teal-800'
+                          : 'bg-white text-teal-900 border-teal-300 hover:bg-teal-100'
+                      }"
+                      title="Açıkken başka gruptaki partiye tıklamak onu taşımaz, bu gruba da ekler; partinin her gruptaki payı % kutusuyla ayarlanır (baz ve yeni ayrı). Toplam %100'den azsa kalan pay partinin tekil grubunda kalır."
+                    >✂ Bölerek üyelik</button>
                     <button type="button" data-vl-preset="${layer.id}" class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-white hover:bg-teal-100 text-teal-900 border border-teal-300 transition">Blok Şablonu</button>
                     <button type="button" data-vl-clear="${layer.id}" class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 transition">Temizle</button>
                   </div>
@@ -917,7 +1032,8 @@ function addVoteGroup(layerId, customName = '') {
 
 /**
  * Partiyi bir katmandaki grubun baz ('base'), yeni ('new') ya da iki ('both') üyeliğine ekler/çıkarır.
- * Her parti bir katmanda, her tarafta en fazla bir grupta bulunur (katmanlar birbirinden bağımsızdır).
+ * Normalde parti tıklanan gruba taşınır; "Bölerek üyelik" açıkken diğer gruplarda kalır ve bu gruba bir payla eklenir
+ * (her tarafta paylar ayrı; katmanlar birbirinden bağımsızdır). Çıkarma yalnızca tıklanan gruptan yapılır.
  */
 function togglePartyInVoteGroup(layerId, groupId, partyId, side = 'both') {
   const layer = getVoteLayerById(layerId);
@@ -927,12 +1043,66 @@ function togglePartyInVoteGroup(layerId, groupId, partyId, side = 'both') {
   ensureVoteGroupBaseMembers(layer);
 
   const fields = side === 'base' ? ['baseMembers'] : side === 'new' ? ['members'] : ['members', 'baseMembers'];
+  const sideOf = (f) => (f === 'baseMembers' ? 'base' : 'new');
   const alreadyIn = fields.some((f) => targetGrp[f].includes(partyId));
+
+  // Bölerek üyelik: parti diğer gruplarda kalır, bu gruba boşta kalan payla (yoksa en büyük payın yarısıyla) eklenir
+  if (!alreadyIn && side !== 'both' && splitVoteLayerIds.has(layerId) && isPartyActive(partyId)) {
+    const f = fields[0];
+    const sd = sideOf(f);
+    const sp = getPartySideSplit(layer, sd, partyId);
+    if (sp.count > 0) {
+      let share = 100 - sp.total;
+      if (share < 1) {
+        const largest = sp.groups.reduce((a, g) =>
+          getVoteGroupUiShare(g, sd, partyId) > getVoteGroupUiShare(a, sd, partyId) ? g : a
+        );
+        const x = getVoteGroupUiShare(largest, sd, partyId);
+        share = Math.round(x * 5) / 10;
+        setVoteGroupUiShare(largest, sd, partyId, x - share);
+      }
+      targetGrp[f].push(partyId);
+      setVoteGroupUiShare(targetGrp, sd, partyId, share);
+      recomputeAndRender();
+      return;
+    }
+  }
+
   for (const f of fields) {
+    const sd = sideOf(f);
+    if (alreadyIn && side !== 'both') {
+      // Çıkarma yalnızca bu gruptan (bölünmüş partinin diğer gruplardaki payları korunur)
+      targetGrp[f] = targetGrp[f].filter((m) => m !== partyId);
+      setVoteGroupUiShare(targetGrp, sd, partyId, 100);
+      continue;
+    }
     for (const g of layer.groups) {
       g[f] = g[f].filter((m) => m !== partyId);
+      setVoteGroupUiShare(g, sd, partyId, 100);
     }
     if (!alreadyIn) targetGrp[f].push(partyId);
+  }
+  recomputeAndRender();
+}
+
+/** % kutusu: partinin gruptaki payını ayarlar (0 → gruptan çıkar). */
+function setPartyShareInVoteGroup(layerId, groupId, partyId, side, value) {
+  const layer = getVoteLayerById(layerId);
+  const grp = layer ? layer.groups.find((g) => g.id === groupId) : null;
+  if (!grp) return;
+  ensureVoteGroupBaseMembers(layer);
+  const n = Number(String(value).replace(',', '.'));
+  if (!Number.isFinite(n)) {
+    renderVoteGroupsUI();
+    return;
+  }
+  const v = Math.max(0, Math.min(100, n));
+  if (v <= 0) {
+    const f = side === 'base' ? 'baseMembers' : 'members';
+    grp[f] = grp[f].filter((m) => m !== partyId);
+    setVoteGroupUiShare(grp, side, partyId, 100);
+  } else {
+    setVoteGroupUiShare(grp, side, partyId, v);
   }
   recomputeAndRender();
 }
@@ -944,10 +1114,16 @@ function copyVoteGroupBaseToNew(layerId, groupId) {
   if (!targetGrp) return;
   ensureVoteGroupBaseMembers(layer);
   const base = [...targetGrp.baseMembers];
+  // Bazda tam (%100) üye olan partiler diğer grupların yeni üyeliğinden çıkar; bölünmüşler orada kalır
+  const full = base.filter((m) => getVoteGroupUiShare(targetGrp, 'base', m) >= 100);
   for (const g of layer.groups) {
-    if (g.id !== groupId) g.members = g.members.filter((m) => !base.includes(m));
+    if (g.id === groupId) continue;
+    g.members = g.members.filter((m) => !full.includes(m));
+    for (const m of full) setVoteGroupUiShare(g, 'new', m, 100);
   }
   targetGrp.members = base;
+  if (targetGrp.baseShares) targetGrp.memberShares = { ...targetGrp.baseShares };
+  else delete targetGrp.memberShares;
   recomputeAndRender();
 }
 
@@ -974,11 +1150,16 @@ function bindVoteLayerEvents() {
 
   container.addEventListener('click', (e) => {
     const el = e.target.closest(
-      '[data-vg-toggle],[data-vg-copy-base],[data-vg-delete],[data-vl-swing-preset],[data-vl-preset],[data-vl-clear],[data-vl-addgroup],[data-vl-duplicate],[data-vl-delete],[data-vl-collapse],[data-vl-move]'
+      '[data-vg-toggle],[data-vl-split],[data-vg-copy-base],[data-vg-delete],[data-vl-swing-preset],[data-vl-preset],[data-vl-clear],[data-vl-addgroup],[data-vl-duplicate],[data-vl-delete],[data-vl-collapse],[data-vl-move]'
     );
     if (!el || !container.contains(el)) return;
     if (el.hasAttribute('data-vg-toggle')) {
       togglePartyInVoteGroup(lidOf(el), el.getAttribute('data-vg-toggle'), el.getAttribute('data-party-id'), el.getAttribute('data-vg-side') || 'both');
+    } else if (el.hasAttribute('data-vl-split')) {
+      const id = el.getAttribute('data-vl-split');
+      if (splitVoteLayerIds.has(id)) splitVoteLayerIds.delete(id);
+      else splitVoteLayerIds.add(id);
+      renderVoteGroupsUI();
     } else if (el.hasAttribute('data-vg-copy-base')) {
       copyVoteGroupBaseToNew(lidOf(el), el.getAttribute('data-vg-copy-base'));
     } else if (el.hasAttribute('data-vg-delete')) {
@@ -1112,6 +1293,8 @@ function bindVoteLayerEvents() {
       if (!grp) return;
       grp.name = el.value.trim() || grp.name;
       recomputeAndRender();
+    } else if (el.matches('[data-vg-share]')) {
+      setPartyShareInVoteGroup(lidOf(el), el.getAttribute('data-vg-share'), el.getAttribute('data-party-id'), el.getAttribute('data-vg-side'), el.value);
     } else if (el.matches('[data-vg-add-inactive]')) {
       if (el.value) togglePartyInVoteGroup(lidOf(el), el.getAttribute('data-vg-add-inactive'), el.value, 'both');
     }
@@ -1119,7 +1302,10 @@ function bindVoteLayerEvents() {
 
   container.addEventListener('keydown', (e) => {
     const el = e.target;
-    if (e.key === 'Enter' && el.matches('[data-vl-newgroup]')) {
+    if (e.key === 'Enter' && el.matches('[data-vg-share]')) {
+      e.preventDefault();
+      el.blur();
+    } else if (e.key === 'Enter' && el.matches('[data-vl-newgroup]')) {
       e.preventDefault();
       addVoteGroup(el.getAttribute('data-vl-newgroup'), el.value);
     }
@@ -4102,12 +4288,15 @@ function renderProvinceProof(res, selReg = null) {
           vg.diffPct > 0.005 ? 'text-emerald-700' : vg.diffPct < -0.005 ? 'text-rose-700' : 'text-slate-500';
         const innerChips = vg.members
           .map((m) => {
-            const mp = PARTY_MAP[m];
+            const pid = (vg.memberParty && vg.memberParty[m]) || m;
+            const mp = PARTY_MAP[pid];
+            if (!mp) return '';
+            const msh = vg.memberShare && vg.memberShare[m] !== undefined ? vg.memberShare[m] : 1;
             const mb = vg.memberBase[m] || 0;
             const ms = vg.memberSim[m] || 0;
             return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-50 border border-slate-200 text-[10px] font-semibold text-slate-700">
               <span class="w-1.5 h-1.5 rounded-full" style="background:${mp.color}"></span>
-              ${mp.short}${isPartyActive(m) ? '' : ' <span class="opacity-70">(pasif · Diğer)</span>'}: %${mb.toFixed(1)}→<strong>%${ms.toFixed(1)}</strong>
+              ${mp.short}${msh < 0.9995 ? ` <span class="opacity-70">(%${fmtSharePct(msh * 100)})</span>` : ''}${isPartyActive(pid) ? '' : ' <span class="opacity-70">(pasif · Diğer)</span>'}: %${mb.toFixed(1)}→<strong>%${ms.toFixed(1)}</strong>
             </span>`;
           })
           .join('');
@@ -4129,7 +4318,7 @@ function renderProvinceProof(res, selReg = null) {
               vg.simple === false && vg.baseWeights
                 ? `<div class="text-[9.5px] text-slate-500 font-semibold">Baz üyeler: ${
                     Object.keys(vg.baseWeights)
-                      .map((m) => `${escapeHtml(PARTY_MAP[m]?.short || m)}${vg.baseWeights[m] < 1 ? ' (½)' : ''}`)
+                      .map((m) => `${escapeHtml(PARTY_MAP[m]?.short || m)}${vg.baseWeights[m] < 0.9995 ? ` (%${fmtSharePct(vg.baseWeights[m] * 100)})` : ''}`)
                       .join(', ') || '—'
                   }</div>`
                 : ''
