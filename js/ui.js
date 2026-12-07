@@ -1700,8 +1700,8 @@ function renderPresidentialTopCard() {
     .map(
       (item) => `
         <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-800">
-          <span class="w-2 h-2 rounded-full" style="background:${item.cand.color}"></span>
-          <span class="max-w-[85px] truncate">${escapeHtml(item.cand.name)}: ${item.provinceWins}</span>
+          <span class="w-2 h-2 rounded-full shrink-0" style="background:${item.cand.color}"></span>
+          <span class="max-w-[85px] truncate" title="${escapeHtml(item.cand.name)}">${escapeHtml(item.cand.name)}:</span><span class="shrink-0">${item.provinceWins}</span>
         </span>
       `
     )
