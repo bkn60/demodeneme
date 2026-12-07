@@ -1818,13 +1818,22 @@ function computeFittedGroupSubMatrix(
   return { mashupSub, softSub, sharpSub, internalDropByRegion, subIpfIterations, subIpfMaxErrPct };
 }
 
-/** Bir katmandaki en fazla küme sayısı. */
+/** Bir katmandaki en fazla küme sayısı ve bir kümedeki en fazla bölme sayısı. */
 const MAX_VOTE_CLUSTERS = 3;
+const MAX_VOTE_SECTIONS = 3;
+
+/** Kümenin bölmeleri: her kümede en az bir bölme (Bölme 1) vardır; en fazla 3. */
+function getVoteClusterSections(c) {
+  const list = Array.isArray(c.sections) && c.sections.length > 0 ? c.sections : [{ id: `${c.id}__s1`, name: 'Bölme 1' }];
+  return list.slice(0, MAX_VOTE_SECTIONS);
+}
 
 /**
  * Katmanın kümeleri (grupların üst seviyesi): en fazla 3 küme, her grup en fazla bir kümede.
  * Kümeye konmayan her grup ve tekil / kalıntı gruplar kendi tekil kümesidir.
- * active: en az bir kümede birden fazla grup varsa (yoksa sonuç kümesiz hesapla aynıdır).
+ * Her kümenin içinde bölmeler vardır (Bölme 1 + en fazla 2 tane daha); bölmesi seçilmemiş grup
+ * Bölme 1'dedir. active: en az bir kümede birden fazla grup varsa; sectionsActive: en az bir
+ * kümede birden fazla dolu bölme varsa (yoksa sonuç bölmesiz hesapla aynıdır).
  */
 function buildVoteClusters(clustersInput, allGroups) {
   const ids = new Set(allGroups.map((g) => g.id));
@@ -1833,99 +1842,180 @@ function buildVoteClusters(clustersInput, allGroups) {
   for (const c of (Array.isArray(clustersInput) ? clustersInput : []).slice(0, MAX_VOTE_CLUSTERS)) {
     const gids = [...new Set(c.groupIds || [])].filter((gid) => ids.has(gid) && !groupToCluster[gid]);
     for (const gid of gids) groupToCluster[gid] = c.id;
-    clusters.push({ id: c.id, name: c.name, color: c.color, groupIds: gids });
+    const secs = getVoteClusterSections(c).map((s) => ({ id: s.id, name: s.name, groupIds: [] }));
+    const secById = Object.fromEntries(secs.map((s) => [s.id, s]));
+    for (const gid of gids) {
+      const sid = c.groupSection && c.groupSection[gid];
+      (secById[sid] || secs[0]).groupIds.push(gid);
+    }
+    const sections = secs.filter((s) => s.groupIds.length > 0);
+    clusters.push({ id: c.id, name: c.name, color: c.color, groupIds: gids, sections, allSections: secs });
   }
   const units = [];
   for (const c of clusters) if (c.groupIds.length > 0) units.push({ id: c.id, groupIds: c.groupIds, cluster: c });
   for (const g of allGroups) if (!groupToCluster[g.id]) units.push({ id: `cl_${g.id}`, groupIds: [g.id] });
-  return { clusters, groupToCluster, units, active: clusters.some((c) => c.groupIds.length > 1) };
+  return {
+    clusters,
+    groupToCluster,
+    units,
+    active: clusters.some((c) => c.groupIds.length > 1),
+    sectionsActive: clusters.some((c) => c.sections.length > 1),
+  };
 }
 
 /**
- * Küme aşaması (3 aşamalı hesabın 1. aşaması): kümeler arası Yumuşak + Keskin geçiş, ardından her
- * çok gruplu kümenin grupları, gruplar arası sonuçtan (gBlended) kümenin bölge oyuna uydurulur ve
- * grup hedeflerine IPF ile dengelenir. Dönüş grup düzeyinde matrisler (gBlended ile aynı biçimde).
+ * Üst seviyenin bölge satırlarına alt birimleri uydurur: tek alt birim üst satırı alır; birden çoksa
+ * alt birimlerin bağımsız hesabı (childBlend) üst satıra oranlanıp alt hedeflere IPF ile dengelenir.
+ * Sonuçlar out.mashup / out.soft / out.sharp matrislerine yazılır.
  */
-function applyVoteClusterStage(regionsList, clCtx, gBlended, groupUpperBase, groupUpperTarget, getRegionGroupBaseObj, sharpPct, maxIter, tol) {
-  const units = clCtx.units;
-  const unitIds = units.map((u) => u.id);
-  const unitBase = {};
-  const unitTarget = {};
-  for (const u of units) {
-    unitBase[u.id] = u.groupIds.reduce((a, gid) => a + (groupUpperBase[gid] || 0), 0);
-    unitTarget[u.id] = u.groupIds.reduce((a, gid) => a + (groupUpperTarget[gid] || 0), 0);
+function fitVoteLevelRows(regionsList, childIds, childBlend, childTarget, parentTarget, parentRows, getChildBase, getParentBase, out, maxIter, tol) {
+  if (childIds.length === 1) {
+    const id = childIds[0];
+    for (const rg of regionsList) {
+      const v = parentRows.mashup[rg.id] || 0;
+      out.mashup[rg.id][id] = v;
+      if (out.soft) out.soft[rg.id][id] = parentRows.soft ? parentRows.soft[rg.id] || 0 : v;
+      if (out.sharp) out.sharp[rg.id][id] = parentRows.sharp ? parentRows.sharp[rg.id] || 0 : v;
+    }
+    return { it: 0, err: 0 };
   }
-  const unitBaseByRegion = {};
-  for (const rg of regionsList) {
-    const obj = getRegionGroupBaseObj(rg) || {};
-    const row = {};
-    for (const u of units) row[u.id] = u.groupIds.reduce((a, gid) => a + (obj[gid] || 0), 0);
-    unitBaseByRegion[rg.id] = row;
-  }
-  const cBlended = computeBlendedRegionalSwing(
+  const sub = computeFittedGroupSubMatrix(
     regionsList,
-    unitIds,
-    unitBase,
-    unitTarget,
-    (rg) => unitBaseByRegion[rg.id],
-    sharpPct,
+    childIds,
+    childBlend,
+    childTarget,
+    parentTarget,
+    parentRows.mashup,
+    getChildBase,
+    getParentBase,
     maxIter,
     tol
   );
-  const mashupMatrix = {};
-  const softMatrix = gBlended.softMatrix || cBlended.softMatrix ? {} : null;
-  const sharpMatrix = gBlended.sharpMatrix || cBlended.sharpMatrix ? {} : null;
   for (const rg of regionsList) {
-    mashupMatrix[rg.id] = {};
-    if (softMatrix) softMatrix[rg.id] = {};
-    if (sharpMatrix) sharpMatrix[rg.id] = {};
-  }
-  let subIt = 0;
-  let maxErr = cBlended.swingIpfMaxErrPct;
-  for (const u of units) {
-    if (u.groupIds.length === 1) {
-      const gid = u.groupIds[0];
-      for (const rg of regionsList) {
-        const v = cBlended.mashupMatrix[rg.id][u.id] || 0;
-        mashupMatrix[rg.id][gid] = v;
-        if (softMatrix) softMatrix[rg.id][gid] = cBlended.softMatrix ? cBlended.softMatrix[rg.id][u.id] || 0 : v;
-        if (sharpMatrix) sharpMatrix[rg.id][gid] = cBlended.sharpMatrix ? cBlended.sharpMatrix[rg.id][u.id] || 0 : v;
-      }
-      continue;
+    for (const id of childIds) {
+      const v = sub.mashupSub[rg.id][id] || 0;
+      out.mashup[rg.id][id] = v;
+      if (out.soft) out.soft[rg.id][id] = sub.softSub ? sub.softSub[rg.id][id] || 0 : v;
+      if (out.sharp) out.sharp[rg.id][id] = sub.sharpSub ? sub.sharpSub[rg.id][id] || 0 : v;
     }
-    const rowTotals = {};
-    for (const rg of regionsList) rowTotals[rg.id] = cBlended.mashupMatrix[rg.id][u.id] || 0;
-    const sub = computeFittedGroupSubMatrix(
+  }
+  return { it: sub.subIpfIterations, err: sub.subIpfMaxErrPct };
+}
+
+/** Bir matristen tek anahtarın bölge satırları (mashup / soft / sharp). */
+function voteLevelRowsOf(regionsList, blend, key) {
+  const pick = (mat) => (mat ? Object.fromEntries(regionsList.map((rg) => [rg.id, mat[rg.id][key] || 0])) : null);
+  return { mashup: pick(blend.mashupMatrix || blend.mashup), soft: pick(blend.softMatrix || blend.soft), sharp: pick(blend.sharpMatrix || blend.sharp) };
+}
+
+/**
+ * Küme aşaması (çok aşamalı hesabın üst aşamaları): kümeler arası Yumuşak + Keskin geçiş; kümede
+ * birden fazla bölme varsa bölmeler, bölmeler arası bağımsız hesaptan kümenin bölge oyuna uydurulur;
+ * ardından her bölmenin (bölme yoksa kümenin) grupları, gruplar arası hesaptan (gBlended) uydurulur.
+ * Dönüş grup düzeyinde matrisler (gBlended ile aynı biçimde) ve küme / bölme bölge bazları ve sonuçları.
+ */
+function applyVoteClusterStage(regionsList, clCtx, gBlended, groupUpperBase, groupUpperTarget, getRegionGroupBaseObj, sharpPct, maxIter, tol, sectionSharpPct = 50) {
+  const units = clCtx.units;
+  const sumOver = (gids, obj) => gids.reduce((a, gid) => a + ((obj && obj[gid]) || 0), 0);
+  const levelBase = (list) => {
+    const nat = {};
+    const tgt = {};
+    const byRegion = {};
+    for (const u of list) {
+      nat[u.id] = sumOver(u.groupIds, groupUpperBase);
+      tgt[u.id] = sumOver(u.groupIds, groupUpperTarget);
+    }
+    for (const rg of regionsList) {
+      const obj = getRegionGroupBaseObj(rg) || {};
+      byRegion[rg.id] = Object.fromEntries(list.map((u) => [u.id, sumOver(u.groupIds, obj)]));
+    }
+    return { nat, tgt, byRegion };
+  };
+
+  // 1) Kümeler arası
+  const U = levelBase(units);
+  const cBlended = computeBlendedRegionalSwing(regionsList, units.map((u) => u.id), U.nat, U.tgt, (rg) => U.byRegion[rg.id], sharpPct, maxIter, tol);
+  let it = cBlended.swingIpfIterations;
+  let maxErr = cBlended.swingIpfMaxErrPct;
+
+  const newOut = (withSoft, withSharp) => {
+    const o = { mashup: {}, soft: withSoft ? {} : null, sharp: withSharp ? {} : null };
+    for (const rg of regionsList) {
+      o.mashup[rg.id] = {};
+      if (o.soft) o.soft[rg.id] = {};
+      if (o.sharp) o.sharp[rg.id] = {};
+    }
+    return o;
+  };
+  const groupOut = newOut(Boolean(gBlended.softMatrix || cBlended.softMatrix), Boolean(gBlended.sharpMatrix || cBlended.sharpMatrix));
+
+  // 2) Bölmeler (varsa): bölme birimleri = kümelerin dolu bölmeleri + kümesiz gruplar
+  let secUnits = null;
+  let S = null;
+  let secOut = null;
+  if (clCtx.sectionsActive) {
+    secUnits = [];
+    for (const u of units) {
+      if (u.cluster) for (const s of u.cluster.sections) secUnits.push({ id: s.id, groupIds: s.groupIds, parent: u.id });
+      else secUnits.push({ id: `sx_${u.groupIds[0]}`, groupIds: u.groupIds, parent: u.id });
+    }
+    S = levelBase(secUnits);
+    const sBlended = computeBlendedRegionalSwing(regionsList, secUnits.map((s) => s.id), S.nat, S.tgt, (rg) => S.byRegion[rg.id], sectionSharpPct, maxIter, tol);
+    it += sBlended.swingIpfIterations;
+    maxErr = Math.max(maxErr, sBlended.swingIpfMaxErrPct);
+    secOut = newOut(Boolean(sBlended.softMatrix || cBlended.softMatrix), Boolean(sBlended.sharpMatrix || cBlended.sharpMatrix));
+    for (const u of units) {
+      const children = secUnits.filter((s) => s.parent === u.id).map((s) => s.id);
+      const r = fitVoteLevelRows(
+        regionsList,
+        children,
+        sBlended,
+        S.tgt,
+        U.tgt[u.id],
+        voteLevelRowsOf(regionsList, cBlended, u.id),
+        (rg, sid) => S.byRegion[rg.id][sid] || 0,
+        (rg) => U.byRegion[rg.id][u.id] || 0,
+        secOut,
+        maxIter,
+        tol
+      );
+      it += r.it;
+      maxErr = Math.max(maxErr, r.err);
+    }
+  }
+
+  // 3) Gruplar: bölmenin (bölme yoksa kümenin) bölge oyuna uydurulur
+  const parents = secUnits || units;
+  const parentBlend = secOut || cBlended;
+  const P = S || U;
+  for (const pu of parents) {
+    const r = fitVoteLevelRows(
       regionsList,
-      u.groupIds,
+      pu.groupIds,
       gBlended,
       groupUpperTarget,
-      unitTarget[u.id],
-      rowTotals,
+      P.tgt[pu.id],
+      voteLevelRowsOf(regionsList, parentBlend, pu.id),
       (rg, gid) => (getRegionGroupBaseObj(rg) || {})[gid] || 0,
-      (rg) => unitBaseByRegion[rg.id][u.id] || 0,
+      (rg) => P.byRegion[rg.id][pu.id] || 0,
+      groupOut,
       maxIter,
       tol
     );
-    subIt = Math.max(subIt, sub.subIpfIterations);
-    maxErr = Math.max(maxErr, sub.subIpfMaxErrPct);
-    for (const rg of regionsList) {
-      for (const gid of u.groupIds) {
-        const v = sub.mashupSub[rg.id][gid] || 0;
-        mashupMatrix[rg.id][gid] = v;
-        if (softMatrix) softMatrix[rg.id][gid] = sub.softSub ? sub.softSub[rg.id][gid] || 0 : v;
-        if (sharpMatrix) sharpMatrix[rg.id][gid] = sub.sharpSub ? sub.sharpSub[rg.id][gid] || 0 : v;
-      }
-    }
+    it += r.it;
+    maxErr = Math.max(maxErr, r.err);
   }
+
   return {
-    mashupMatrix,
-    softMatrix,
-    sharpMatrix,
+    mashupMatrix: groupOut.mashup,
+    softMatrix: groupOut.soft,
+    sharpMatrix: groupOut.sharp,
     dropPoolByRegion: gBlended.dropPoolByRegion,
-    unitBaseByRegion,
+    unitBaseByRegion: U.byRegion,
     unitSimByRegion: cBlended.mashupMatrix,
-    swingIpfIterations: cBlended.swingIpfIterations + subIt,
+    sectionBaseByRegion: S ? S.byRegion : null,
+    sectionSimByRegion: secOut ? secOut.mashup : null,
+    swingIpfIterations: it,
     swingIpfMaxErrPct: maxErr,
   };
 }
@@ -2796,7 +2886,8 @@ function computeDistrictLayer(lr, env) {
       (dist) => out.groupBaseByDist[dist.id],
       lr.swingSharpClusterPct,
       35,
-      0.002
+      0.002,
+      lr.swingSharpSectionPct
     );
     out.ipfStage1Iterations += groupStage.swingIpfIterations;
     out.ipfMaxErrPct = Math.max(out.ipfMaxErrPct, groupStage.swingIpfMaxErrPct);
@@ -3057,7 +3148,7 @@ function getNormalizedVoteLayers(layersInput) {
   const layers =
     Array.isArray(layersInput) && layersInput.length > 0
       ? layersInput
-      : [{ id: 'vl_1', name: 'Katman 1', weight: 100, swingSharpRatio: 50, swingSharpRatioGroups: 50, swingSharpRatioClusters: 50, groups: [], clusters: [] }];
+      : [{ id: 'vl_1', name: 'Katman 1', weight: 100, swingSharpRatio: 50, swingSharpRatioGroups: 50, swingSharpRatioClusters: 50, swingSharpRatioSections: 50, groups: [], clusters: [] }];
   const w = layers.map((l) => {
     const n = Number(l.weight);
     return Number.isFinite(n) && n > 0 ? n : 0;
@@ -3206,6 +3297,7 @@ function computeProvinceLayer(layer, env) {
   const swingSharpGroupPct = clampSwingPct(layer.swingSharpRatioGroups ?? layer.swingSharpRatio);
   const swingSoftGroupPct = 100 - swingSharpGroupPct;
   const swingSharpClusterPct = clampSwingPct(layer.swingSharpRatioClusters ?? 50);
+  const swingSharpSectionPct = clampSwingPct(layer.swingSharpRatioSections ?? 50);
 
   // Katmanın oy grupları (pasif partiler Diğer'in bağlı olduğu grupta kalır)
   const voteGroupCtx = buildVoteGroups(layer.groups || [], sampledNational, activeParties, nationalBaseByParty);
@@ -3233,6 +3325,8 @@ function computeProvinceLayer(layer, env) {
   let clusterCtx = null;
   let clusterBaseByProv = null;
   let clusterSimByProv = null;
+  let sectionBaseByProv = null;
+  let sectionSimByProv = null;
   let swingIpf = swingSharpPct > 0;
 
   if (!voteGroupCtx.hasMultiMemberVoteGroup) {
@@ -3304,10 +3398,14 @@ function computeProvinceLayer(layer, env) {
         (prov) => groupBaseByProv[prov.id],
         swingSharpClusterPct,
         45,
-        0.002
+        0.002,
+        swingSharpSectionPct
       );
       clusterBaseByProv = groupStage.unitBaseByRegion;
       clusterSimByProv = groupStage.unitSimByRegion;
+      sectionBaseByProv = groupStage.sectionBaseByRegion;
+      sectionSimByProv = groupStage.sectionSimByRegion;
+      if (clusterCtx.sectionsActive) swingIpf = swingIpf || swingSharpSectionPct > 0;
       ipfStage1Iterations += groupStage.swingIpfIterations;
       ipfMaxErrPct = Math.max(ipfMaxErrPct, groupStage.swingIpfMaxErrPct);
       swingIpf = swingIpf || swingSharpClusterPct > 0;
@@ -3422,10 +3520,14 @@ function computeProvinceLayer(layer, env) {
     swingSharpGroupPct,
     swingSoftGroupPct,
     swingSharpClusterPct,
+    swingSharpSectionPct,
     hasClusters: Boolean(clusterCtx && clusterCtx.active),
+    hasSections: Boolean(clusterCtx && clusterCtx.active && clusterCtx.sectionsActive),
     clusterCtx,
     clusterBaseByProv,
     clusterSimByProv,
+    sectionBaseByProv,
+    sectionSimByProv,
     swingIpf,
     hasGroups: voteGroupCtx.hasMultiMemberVoteGroup,
     matrix,
@@ -3462,6 +3564,41 @@ function buildLayerProvinceGroupBreakdown(lr, provId) {
       }
       const basePct = lr.clusterBaseByProv[provId][c.id] || 0;
       const simPct = lr.clusterSimByProv[provId][c.id] || 0;
+      const hasSec = lr.hasSections && lr.sectionBaseByProv && c.sections.length > 1;
+      const sectionEntries = hasSec
+        ? c.sections.map((sec) => {
+            const sbw = {};
+            for (const gid of sec.groupIds) {
+              for (const [pid, w] of Object.entries(gById[gid].baseWeights || {})) sbw[pid] = (sbw[pid] || 0) + w;
+            }
+            const sb = lr.sectionBaseByProv[provId][sec.id] || 0;
+            const ss = lr.sectionSimByProv[provId][sec.id] || 0;
+            return {
+              id: sec.id,
+              isSection: true,
+              clusterId: c.id,
+              clusterName: c.name,
+              layerId: lr.layerId,
+              layerName: lr.layerName,
+              layerShare: lr.share,
+              inactIds: ctx.inactiveBaseIds || [],
+              inactFrac: ctx.inactiveBaseFrac || null,
+              name: sec.name,
+              color: c.color,
+              members: [],
+              groupIds: sec.groupIds,
+              groupNames: sec.groupIds.map((gid) => gById[gid].name),
+              groupSim: Object.fromEntries(sec.groupIds.map((gid) => [gid, lr.groupSimByProv ? lr.groupSimByProv[provId][gid] || 0 : 0])),
+              baseWeights: sbw,
+              simple: false,
+              basePct: sb,
+              simPct: ss,
+              diffPct: ss - sb,
+              memberBase: null,
+              memberSim: {},
+            };
+          })
+        : [];
       out.push({
         id: c.id,
         isCluster: true,
@@ -3476,6 +3613,9 @@ function buildLayerProvinceGroupBreakdown(lr, provId) {
         groupIds: c.groupIds,
         groupNames: c.groupIds.map((gid) => gById[gid].name),
         groupSim: Object.fromEntries(c.groupIds.map((gid) => [gid, lr.groupSimByProv ? lr.groupSimByProv[provId][gid] || 0 : 0])),
+        sectionIds: sectionEntries.map((x) => x.id),
+        sectionNames: sectionEntries.map((x) => x.name),
+        sectionSim: Object.fromEntries(sectionEntries.map((x) => [x.id, x.simPct])),
         baseWeights: bw,
         simple: false,
         basePct,
@@ -3484,6 +3624,7 @@ function buildLayerProvinceGroupBreakdown(lr, provId) {
         memberBase: null,
         memberSim: {},
       });
+      out.push(...sectionEntries);
     }
   }
   for (const g of ctx.customGroups) {
@@ -4014,7 +4155,9 @@ function runSimulationCore() {
     swingSharpGroupPct: lr.swingSharpGroupPct,
     swingSoftGroupPct: lr.swingSoftGroupPct,
     swingSharpClusterPct: lr.swingSharpClusterPct,
+    swingSharpSectionPct: lr.swingSharpSectionPct,
     hasClusters: lr.hasClusters,
+    hasSections: lr.hasSections,
     hasGroups: lr.hasGroups,
     groupCount: lr.voteGroupCtx.customGroups.length,
   }));

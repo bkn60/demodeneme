@@ -489,15 +489,23 @@ const fmtSharePct = (v) => (Math.abs(v - Math.round(v)) < 0.05 ? String(Math.rou
 
 /** Bir katmanın Yumuşak ↔ Keskin kaydırıcıları (Partiler arası / Gruplar arası). */
 function voteSwingKey(target) {
-  return target === 'cluster' ? 'swingSharpRatioClusters' : target === 'group' ? 'swingSharpRatioGroups' : 'swingSharpRatio';
+  return target === 'section'
+    ? 'swingSharpRatioSections'
+    : target === 'cluster'
+      ? 'swingSharpRatioClusters'
+      : target === 'group'
+        ? 'swingSharpRatioGroups'
+        : 'swingSharpRatio';
 }
 
 function renderLayerSwingBlock(layer, target) {
   const key = voteSwingKey(target);
-  const sharp = clampSwingPct(layer[key] ?? (target === 'cluster' ? 50 : layer.swingSharpRatio));
-  const title = target === 'cluster' ? 'Kümeler arası' : target === 'group' ? 'Gruplar arası' : 'Partiler arası';
+  const sharp = clampSwingPct(layer[key] ?? (target === 'cluster' || target === 'section' ? 50 : layer.swingSharpRatio));
+  const title = target === 'section' ? 'Bölmeler arası' : target === 'cluster' ? 'Kümeler arası' : target === 'group' ? 'Gruplar arası' : 'Partiler arası';
   const desc =
-    target === 'cluster'
+    target === 'section'
+      ? 'Bir kümenin bölmeleri arasında (2. aşama); yalnızca bir kümede gruplu birden fazla bölme varken kullanılır'
+      : target === 'cluster'
       ? 'Kümeler ve kümeye konmayan gruplar arasında (1. aşama); yalnızca bir kümede birden fazla grup varken kullanılır'
       : target === 'group'
         ? 'Bu katmanın oy grupları ve grupsuz partiler arasında (kümeler varsa küme içinde); yalnızca grup varken kullanılır'
@@ -531,9 +539,9 @@ function renderLayerSwingBlock(layer, target) {
 /** Kaydırıcı sürüklenirken yalnızca etiketleri günceller (kartlar yeniden çizilmez). */
 function updateSwingBlendUI() {
   for (const layer of state.voteLayers || []) {
-    for (const target of ['party', 'group', 'cluster']) {
+    for (const target of ['party', 'group', 'cluster', 'section']) {
       const key = voteSwingKey(target);
-      const sharp = clampSwingPct(layer[key] ?? (target === 'cluster' ? 50 : layer.swingSharpRatio));
+      const sharp = clampSwingPct(layer[key] ?? (target === 'cluster' || target === 'section' ? 50 : layer.swingSharpRatio));
       const sel = `[data-layer-id="${layer.id}"]`;
       const soft = document.querySelector(`[data-vl-soft-label="${target}"]${sel}`);
       if (soft) soft.textContent = `Yumuşak: %${100 - sharp}`;
@@ -823,7 +831,25 @@ function renderLayerGroupCards(layer, activeParties, inactiveParties, effNatBase
                       )
                       .join('')}
                   </select>
+                </label>${
+                  clusterOfGroup[grp.id] && getVoteClusterSections(clusterOfGroup[grp.id]).length > 1
+                    ? `<label class="flex items-center gap-1.5 text-[10px] font-bold text-slate-600">
+                  Bölme
+                  <select
+                    data-vg-section="${grp.id}"
+                    data-layer-id="${lid}"
+                    class="flex-1 min-w-0 px-1.5 py-0.5 rounded-md border border-slate-200 bg-white text-[10px] font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-teal-500"
+                  >
+                    ${getVoteClusterSections(clusterOfGroup[grp.id])
+                      .map(
+                        (sec) =>
+                          `<option value="${sec.id}" ${voteGroupSectionId(clusterOfGroup[grp.id], grp.id) === sec.id ? 'selected' : ''}>${escapeHtml(sec.name)}</option>`
+                      )
+                      .join('')}
+                  </select>
                 </label>`
+                    : ''
+                }`
               : ''
           }
           <div class="space-y-1">
@@ -884,9 +910,11 @@ function voteLayerSummaryText(layer) {
         )
         .join(' ')}</span>`
     : '';
+  const hasSec = clusters.some((c) => getVoteClusterSections(c).length > 1);
+  const sectionText = hasSec ? `<span>Bölmeler arası: <strong>${blend(clampSwingPct(layer.swingSharpRatioSections ?? 50))}</strong></span>` : '';
   return `<span>Partiler arası: <strong>${blend(sp)}</strong></span>${
     groups.length > 0 ? `<span>Gruplar arası: <strong>${blend(sg)}</strong></span>` : ''
-  }${clusterText}<span class="inline-flex flex-wrap items-center gap-1">${groupText}</span>`;
+  }${clusterText}${sectionText}<span class="inline-flex flex-wrap items-center gap-1">${groupText}</span>`;
 }
 
 function moveVoteLayer(layerId, toIndex) {
@@ -1028,6 +1056,7 @@ function renderVoteGroupsUI() {
                 ${renderLayerSwingBlock(layer, 'party')}
                 ${renderLayerSwingBlock(layer, 'group')}
                 ${(layer.clusters || []).length > 0 ? renderLayerSwingBlock(layer, 'cluster') : ''}
+                ${(layer.clusters || []).some((c) => getVoteClusterSections(c).length > 1) ? renderLayerSwingBlock(layer, 'section') : ''}
                 <div class="flex justify-between text-[9.5px] text-sky-900/70">
                   <span>%100 Yumuşak (Kayıp-Paylaşım)</span>
                   <span>%100 Keskin (Katsayılı)</span>
@@ -1095,6 +1124,7 @@ function addVoteLayer(sourceLayerId = null) {
         swingSharpRatio: 50,
         swingSharpRatioGroups: 50,
         swingSharpRatioClusters: 50,
+        swingSharpRatioSections: 50,
         groups: [],
         clusters: [],
       };
@@ -1107,11 +1137,17 @@ function addVoteLayer(sourceLayerId = null) {
       return { ...g, id };
     });
     state.nextVoteGroupSeq += layer.groups.length;
-    layer.clusters = (layer.clusters || []).map((c, i) => ({
-      ...c,
-      id: `vc_${i + 1}_${Date.now()}`,
-      groupIds: (c.groupIds || []).map((gid) => idMap[gid]).filter(Boolean),
-    }));
+    layer.clusters = (layer.clusters || []).map((c, i) => {
+      const id = `vc_${i + 1}_${Date.now()}`;
+      const secMap = {};
+      const sections = getVoteClusterSections(c).map((sec, j) => {
+        secMap[sec.id] = `${id}__s${j + 1}`;
+        return { id: secMap[sec.id], name: sec.name };
+      });
+      const groupSection = {};
+      for (const [gid, sid] of Object.entries(c.groupSection || {})) if (idMap[gid] && secMap[sid]) groupSection[idMap[gid]] = secMap[sid];
+      return { ...c, id, groupIds: (c.groupIds || []).map((gid) => idMap[gid]).filter(Boolean), sections, groupSection };
+    });
   }
   state.voteLayers.push(layer);
   state.nextVoteLayerSeq = seq + 1;
@@ -1126,45 +1162,148 @@ function deleteVoteLayer(layerId) {
 
 const VOTE_CLUSTER_COLORS = ['#0F766E', '#7C3AED', '#B45309'];
 
-/** Katmanın küme çubuğu: kümeler (ad, grup sayısı, sil) ve "+ Küme" (en fazla 3). */
+/** Kümenin bölmelerini (yoksa varsayılan Bölme 1) ve grup → bölme eşlemesini garanti eder. */
+function ensureVoteClusterSections(c) {
+  if (!Array.isArray(c.sections) || c.sections.length === 0) c.sections = getVoteClusterSections(c).map((x) => ({ ...x }));
+  if (!c.groupSection || typeof c.groupSection !== 'object') c.groupSection = {};
+  return c.sections;
+}
+
+/** Grubun kümedeki bölmesi (seçilmemişse / geçersizse ilk bölme). */
+function voteGroupSectionId(c, gid) {
+  const secs = getVoteClusterSections(c);
+  const sid = c.groupSection && c.groupSection[gid];
+  return secs.some((x) => x.id === sid) ? sid : secs[0].id;
+}
+
+/** Katmanın küme çubuğu: kümeler (ad, grup sayısı, sil), her kümenin bölmeleri ve "+ Küme" (en fazla 3). */
 function renderLayerClustersBar(layer) {
   const clusters = layer.clusters || [];
   const groupIds = new Set((layer.groups || []).map((g) => g.id));
   const canAdd = clusters.length < MAX_VOTE_CLUSTERS && (layer.groups || []).length > 0;
-  const chips = clusters
+  const boxes = clusters
     .map((c) => {
-      const n = (c.groupIds || []).filter((gid) => groupIds.has(gid)).length;
-      return `<span class="inline-flex items-center gap-1 pl-1.5 pr-0.5 py-0.5 rounded-md border bg-white text-[10px] font-bold" style="border-color:${c.color}">
-          <span class="w-2 h-2 rounded-full shrink-0" style="background:${c.color}"></span>
-          <input
-            type="text"
-            value="${escapeHtml(c.name)}"
-            data-vc-rename="${c.id}"
-            data-layer-id="${layer.id}"
-            maxlength="20"
-            class="w-20 min-w-0 bg-transparent border-b border-transparent focus:border-teal-500 focus:outline-none text-slate-900"
-            aria-label="Küme adı"
-          />
-          <span class="text-[9px] font-semibold ${n > 1 ? 'text-teal-800' : 'text-slate-400'}" title="${
-            n > 1 ? 'Bu kümedeki grup sayısı' : 'Etkili olması için en az 2 grup gerekir'
-          }">${n} grup</span>
-          <button type="button" data-vc-delete="${c.id}" data-layer-id="${layer.id}" class="w-4 h-4 rounded flex items-center justify-center text-slate-400 hover:text-rose-700 hover:bg-rose-50" title="Kümeyi sil (gruplar kümesiz kalır)">✕</button>
-        </span>`;
+      const gids = (c.groupIds || []).filter((gid) => groupIds.has(gid));
+      const n = gids.length;
+      const secs = getVoteClusterSections(c);
+      const canAddSec = secs.length < MAX_VOTE_SECTIONS;
+      const secChips = secs
+        .map((sec, j) => {
+          const sn = gids.filter((gid) => voteGroupSectionId(c, gid) === sec.id).length;
+          return `<span class="inline-flex items-center gap-1 pl-1 pr-0.5 py-0.5 rounded border border-slate-200 bg-slate-50 text-[9.5px] font-semibold" data-vs-chip="${sec.id}">
+              <input
+                type="text"
+                value="${escapeHtml(sec.name)}"
+                data-vs-rename="${sec.id}"
+                data-cluster-id="${c.id}"
+                data-layer-id="${layer.id}"
+                maxlength="20"
+                class="w-16 min-w-0 bg-transparent border-b border-transparent focus:border-teal-500 focus:outline-none text-slate-800"
+                aria-label="Bölme adı"
+              />
+              <span class="text-[9px] ${sn > 0 ? 'text-teal-800' : 'text-slate-400'}">${sn} grup</span>
+              ${
+                j > 0
+                  ? `<button type="button" data-vs-delete="${sec.id}" data-cluster-id="${c.id}" data-layer-id="${layer.id}" class="w-3.5 h-3.5 rounded flex items-center justify-center text-slate-400 hover:text-rose-700 hover:bg-rose-50" title="Bölmeyi sil (grupları ${escapeHtml(secs[0].name)}'e geçer)">✕</button>`
+                  : ''
+              }
+            </span>`;
+        })
+        .join('');
+      return `<div class="flex flex-col gap-1 p-1.5 rounded-md border bg-white" style="border-color:${c.color}" data-vc-box="${c.id}">
+          <div class="flex items-center gap-1 text-[10px] font-bold">
+            <span class="w-2 h-2 rounded-full shrink-0" style="background:${c.color}"></span>
+            <input
+              type="text"
+              value="${escapeHtml(c.name)}"
+              data-vc-rename="${c.id}"
+              data-layer-id="${layer.id}"
+              maxlength="20"
+              class="w-20 min-w-0 bg-transparent border-b border-transparent focus:border-teal-500 focus:outline-none text-slate-900"
+              aria-label="Küme adı"
+            />
+            <span class="text-[9px] font-semibold ${n > 1 ? 'text-teal-800' : 'text-slate-400'}" title="${
+              n > 1 ? 'Bu kümedeki grup sayısı' : 'Etkili olması için en az 2 grup gerekir'
+            }">${n} grup</span>
+            <button type="button" data-vc-delete="${c.id}" data-layer-id="${layer.id}" class="ml-auto w-4 h-4 rounded flex items-center justify-center text-slate-400 hover:text-rose-700 hover:bg-rose-50" title="Kümeyi sil (gruplar kümesiz kalır)">✕</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-1">
+            <span class="text-[9px] font-extrabold uppercase tracking-wide text-slate-500" title="Bölmeler küme ile grup arasındaki seviyedir: kümenin oyu önce bölmeler arasında, sonra bölmenin içinde gruplar arasında dağıtılır. Bölmesi seçilmeyen gruplar ilk bölmededir.">Bölmeler</span>
+            ${secChips}
+            <button
+              type="button"
+              data-vs-add="${c.id}"
+              data-layer-id="${layer.id}"
+              class="px-1.5 py-0.5 rounded text-[9.5px] font-bold border transition ${
+                canAddSec ? 'bg-white hover:bg-teal-100 text-teal-900 border-teal-300' : 'bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed'
+              }"
+              ${canAddSec ? '' : 'disabled'}
+              title="${canAddSec ? 'Bu kümeye yeni bölme ekle' : 'Bir kümede en fazla 3 bölme'}"
+            >+ Bölme (${secs.length}/${MAX_VOTE_SECTIONS})</button>
+          </div>
+        </div>`;
     })
     .join('');
-  return `<div class="flex flex-wrap items-center gap-1.5 p-2 rounded-lg bg-white/70 border border-dashed border-teal-300">
-      <span class="text-[10px] font-extrabold uppercase tracking-wide text-teal-900" title="Kümeler grupların üst seviyesidir: önce kümeler arası, sonra küme içinde gruplar arası, sonra grup içinde partiler arası hesaplanır. Kümeye konmayan gruplar ve grupsuz partiler kendi başlarına sayılır.">Kümeler</span>
-      ${chips || '<span class="text-[10px] text-slate-500">Yok — grupları en fazla 3 kümede toplayabilirsiniz (3 aşamalı hesap).</span>'}
+  return `<div class="flex flex-wrap items-start gap-1.5 p-2 rounded-lg bg-white/70 border border-dashed border-teal-300">
+      <span class="self-center text-[10px] font-extrabold uppercase tracking-wide text-teal-900" title="Kümeler grupların üst seviyesidir: önce kümeler arası, sonra küme içinde bölmeler arası, sonra bölme içinde gruplar arası, sonra grup içinde partiler arası hesaplanır. Kümeye konmayan gruplar ve grupsuz partiler kendi başlarına sayılır.">Kümeler</span>
+      ${boxes || '<span class="self-center text-[10px] text-slate-500">Yok — grupları en fazla 3 kümede toplayabilirsiniz (3 aşamalı hesap); kümeler en fazla 3 bölmeye ayrılabilir.</span>'}
       <button
         type="button"
         data-vc-add="${layer.id}"
-        class="ml-auto px-2 py-0.5 rounded-md text-[10px] font-bold border transition ${
+        class="ml-auto self-center px-2 py-0.5 rounded-md text-[10px] font-bold border transition ${
           canAdd ? 'bg-white hover:bg-teal-100 text-teal-900 border-teal-300' : 'bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed'
         }"
         ${canAdd ? '' : 'disabled'}
         title="${clusters.length >= MAX_VOTE_CLUSTERS ? 'En fazla 3 küme' : (layer.groups || []).length === 0 ? 'Önce grup ekleyin' : 'Yeni küme ekle'}"
       >+ Küme (${clusters.length}/${MAX_VOTE_CLUSTERS})</button>
     </div>`;
+}
+
+/** Kümeye yeni bölme ekler (en fazla 3); boş bölme sonucu değiştirmez. */
+function addVoteSection(layerId, clusterId) {
+  const layer = getVoteLayerById(layerId);
+  const c = layer ? (layer.clusters || []).find((x) => x.id === clusterId) : null;
+  if (!c) return;
+  const secs = ensureVoteClusterSections(c);
+  if (secs.length >= MAX_VOTE_SECTIONS) return;
+  const used = new Set(secs.map((x) => x.id));
+  let k = secs.length + 1;
+  while (used.has(`${c.id}__s${k}`)) k++;
+  const names = new Set(secs.map((x) => x.name));
+  let m = secs.length + 1;
+  while (names.has(`Bölme ${m}`)) m++;
+  secs.push({ id: `${c.id}__s${k}`, name: `Bölme ${m}` });
+  renderVoteGroupsUI();
+}
+
+/** Bölmeyi siler (ilk bölme silinemez); grupları ilk bölmeye geçer. */
+function deleteVoteSection(layerId, clusterId, sectionId) {
+  const layer = getVoteLayerById(layerId);
+  const c = layer ? (layer.clusters || []).find((x) => x.id === clusterId) : null;
+  if (!c) return;
+  const secs = ensureVoteClusterSections(c);
+  if (secs.length <= 1 || secs[0].id === sectionId) return;
+  c.sections = secs.filter((x) => x.id !== sectionId);
+  let moved = false;
+  for (const gid of Object.keys(c.groupSection)) {
+    if (c.groupSection[gid] === sectionId) {
+      delete c.groupSection[gid];
+      if ((c.groupIds || []).includes(gid)) moved = true;
+    }
+  }
+  if (moved) recomputeAndRender();
+  else renderVoteGroupsUI();
+}
+
+/** Grubu kümesinin bir bölmesine koyar. */
+function setVoteGroupSection(layerId, groupId, sectionId) {
+  const layer = getVoteLayerById(layerId);
+  const c = layer ? (layer.clusters || []).find((x) => (x.groupIds || []).includes(groupId)) : null;
+  if (!c) return;
+  const secs = ensureVoteClusterSections(c);
+  if (!secs.some((x) => x.id === sectionId) || secs[0].id === sectionId) delete c.groupSection[groupId];
+  else c.groupSection[groupId] = sectionId;
+  recomputeAndRender();
 }
 
 function addVoteCluster(layerId) {
@@ -1175,7 +1314,8 @@ function addVoteCluster(layerId) {
   const used = new Set(layer.clusters.map((c) => c.color));
   const color = VOTE_CLUSTER_COLORS.find((c) => !used.has(c)) || VOTE_CLUSTER_COLORS[0];
   const n = layer.clusters.length + 1;
-  layer.clusters.push({ id: `vc_${n}_${Date.now()}`, name: `Küme ${n}`, color, groupIds: [] });
+  const id = `vc_${n}_${Date.now()}`;
+  layer.clusters.push({ id, name: `Küme ${n}`, color, groupIds: [], sections: [{ id: `${id}__s1`, name: 'Bölme 1' }], groupSection: {} });
   // Küme eklemek sonucu değiştirmez (boş küme); yalnızca kartlar yeniden çizilir
   renderVoteGroupsUI();
 }
@@ -1183,7 +1323,10 @@ function addVoteCluster(layerId) {
 function setVoteGroupCluster(layerId, groupId, clusterId) {
   const layer = getVoteLayerById(layerId);
   if (!layer || !Array.isArray(layer.clusters)) return;
-  for (const c of layer.clusters) c.groupIds = (c.groupIds || []).filter((gid) => gid !== groupId);
+  for (const c of layer.clusters) {
+    c.groupIds = (c.groupIds || []).filter((gid) => gid !== groupId);
+    if (c.groupSection) delete c.groupSection[groupId];
+  }
   const target = layer.clusters.find((c) => c.id === clusterId);
   if (target) target.groupIds.push(groupId);
   recomputeAndRender();
@@ -1193,7 +1336,13 @@ function setVoteGroupCluster(layerId, groupId, clusterId) {
 function pruneVoteClusters(layer) {
   if (!layer || !Array.isArray(layer.clusters)) return;
   const ids = new Set((layer.groups || []).map((g) => g.id));
-  for (const c of layer.clusters) c.groupIds = (c.groupIds || []).filter((gid) => ids.has(gid));
+  for (const c of layer.clusters) {
+    c.groupIds = (c.groupIds || []).filter((gid) => ids.has(gid));
+    if (c.groupSection) {
+      const secIds = new Set(getVoteClusterSections(c).map((x) => x.id));
+      for (const gid of Object.keys(c.groupSection)) if (!c.groupIds.includes(gid) || !secIds.has(c.groupSection[gid])) delete c.groupSection[gid];
+    }
+  }
 }
 
 function addVoteGroup(layerId, customName = '') {
@@ -1335,13 +1484,17 @@ function bindVoteLayerEvents() {
 
   container.addEventListener('click', (e) => {
     const el = e.target.closest(
-      '[data-vg-toggle],[data-vc-add],[data-vc-delete],[data-vl-split],[data-vg-copy-base],[data-vg-delete],[data-vl-swing-preset],[data-vl-preset],[data-vl-clear],[data-vl-addgroup],[data-vl-duplicate],[data-vl-delete],[data-vl-collapse],[data-vl-move]'
+      '[data-vg-toggle],[data-vc-add],[data-vc-delete],[data-vs-add],[data-vs-delete],[data-vl-split],[data-vg-copy-base],[data-vg-delete],[data-vl-swing-preset],[data-vl-preset],[data-vl-clear],[data-vl-addgroup],[data-vl-duplicate],[data-vl-delete],[data-vl-collapse],[data-vl-move]'
     );
     if (!el || !container.contains(el)) return;
     if (el.hasAttribute('data-vg-toggle')) {
       togglePartyInVoteGroup(lidOf(el), el.getAttribute('data-vg-toggle'), el.getAttribute('data-party-id'), el.getAttribute('data-vg-side') || 'both');
     } else if (el.hasAttribute('data-vc-add')) {
       addVoteCluster(el.getAttribute('data-vc-add'));
+    } else if (el.hasAttribute('data-vs-add')) {
+      addVoteSection(lidOf(el), el.getAttribute('data-vs-add'));
+    } else if (el.hasAttribute('data-vs-delete')) {
+      deleteVoteSection(lidOf(el), el.getAttribute('data-cluster-id'), el.getAttribute('data-vs-delete'));
     } else if (el.hasAttribute('data-vc-delete')) {
       const layer = getVoteLayerById(lidOf(el));
       if (layer) {
@@ -1493,6 +1646,16 @@ function bindVoteLayerEvents() {
       recomputeAndRender();
     } else if (el.matches('[data-vg-cluster]')) {
       setVoteGroupCluster(lidOf(el), el.getAttribute('data-vg-cluster'), el.value);
+    } else if (el.matches('[data-vg-section]')) {
+      setVoteGroupSection(lidOf(el), el.getAttribute('data-vg-section'), el.value);
+    } else if (el.matches('[data-vs-rename]')) {
+      const layer = getVoteLayerById(lidOf(el));
+      const c = layer ? (layer.clusters || []).find((x) => x.id === el.getAttribute('data-cluster-id')) : null;
+      if (!c) return;
+      const sec = ensureVoteClusterSections(c).find((x) => x.id === el.getAttribute('data-vs-rename'));
+      if (!sec) return;
+      sec.name = el.value.trim().slice(0, 20) || sec.name;
+      recomputeAndRender();
     } else if (el.matches('[data-vc-rename]')) {
       const layer = getVoteLayerById(lidOf(el));
       const c = layer ? (layer.clusters || []).find((x) => x.id === el.getAttribute('data-vc-rename')) : null;
@@ -4486,9 +4649,18 @@ function renderProvinceProof(res, selReg = null) {
     }
     const layerKeys = [...byLayer.keys()].sort((a, b) => layerOrder.indexOf(a) - layerOrder.indexOf(b));
     const useCalc = voteGroupBaseViewPanel === 'calc';
-    const vgRowsHtmlFor = (list) => list
-      .slice()
-      .sort((a, b) => (b.isCluster ? 1 : 0) - (a.isCluster ? 1 : 0) || b.simPct - a.simPct)
+    // Sıralama: küme, ardından bölmeleri; sonra gruplar
+    const orderVgRows = (list) => {
+      const bySim = (a, b) => b.simPct - a.simPct;
+      const out = [];
+      for (const c of list.filter((x) => x.isCluster).sort(bySim)) {
+        out.push(c);
+        out.push(...list.filter((x) => x.isSection && x.clusterId === c.id).sort(bySim));
+      }
+      out.push(...list.filter((x) => !x.isCluster && !x.isSection).sort(bySim));
+      return out;
+    };
+    const vgRowsHtmlFor = (list) => orderVgRows(list)
       .map((vg0) => {
         // Seçilen baz görünümü: hesapta kullanılan baz ya da 2023
         const vg =
@@ -4498,7 +4670,15 @@ function renderProvinceProof(res, selReg = null) {
         const gSign = vg.diffPct > 0.005 ? '+' : '';
         const gDiffCls =
           vg.diffPct > 0.005 ? 'text-emerald-700' : vg.diffPct < -0.005 ? 'text-rose-700' : 'text-slate-500';
-        const innerChips = vg.isCluster
+        const innerChips = vg.isCluster && (vg.sectionIds || []).length > 0
+          ? vg.sectionIds
+              .map(
+                (sid, i) => `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-teal-300 text-[10px] font-semibold text-teal-900">
+              ${escapeHtml(vg.sectionNames[i])}: <strong>%${(vg.sectionSim[sid] || 0).toFixed(1)}</strong>
+            </span>`
+              )
+              .join('')
+          : vg.isCluster || vg.isSection
           ? (vg.groupIds || [])
               .map(
                 (gid, i) => `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-teal-200 text-[10px] font-semibold text-teal-900">
@@ -4522,11 +4702,12 @@ function renderProvinceProof(res, selReg = null) {
           .join('');
 
         return `
-          <li class="py-1.5 border-b border-teal-100 last:border-0 tabular-nums space-y-1">
+          <li class="py-1.5 border-b border-teal-100 last:border-0 tabular-nums space-y-1${vg.isSection ? ' pl-3 border-l-2' : ''}"${vg.isSection ? ` style="border-left-color:${vg.color}"` : ''}>
             <div class="flex items-center justify-between gap-2 font-bold text-slate-900">
               <span class="inline-flex items-center gap-1.5">
-                <span class="w-2.5 h-2.5 ${vg.isCluster ? 'rounded-sm' : 'rounded-full'}" style="background:${vg.color}"></span>
+                <span class="w-2.5 h-2.5 ${vg.isCluster || vg.isSection ? 'rounded-sm' : 'rounded-full'}" style="background:${vg.color}${vg.isSection ? ';opacity:.6' : ''}"></span>
                 ${vg.isCluster ? '<span class="text-[9px] font-extrabold uppercase tracking-wide text-teal-700">Küme</span>' : ''}
+                ${vg.isSection ? '<span class="text-[9px] font-extrabold uppercase tracking-wide text-teal-600">Bölme</span>' : ''}
                 ${escapeHtml(vg.name)}
               </span>
               <span class="font-mono text-[10.5px]">
@@ -4536,7 +4717,7 @@ function renderProvinceProof(res, selReg = null) {
             </div>
             <div class="flex flex-wrap gap-1">${innerChips}</div>
             ${
-              vg.simple === false && vg.baseWeights && !vg.isCluster
+              vg.simple === false && vg.baseWeights && !vg.isCluster && !vg.isSection
                 ? `<div class="text-[9.5px] text-slate-500 font-semibold">Baz üyeler: ${
                     Object.keys(vg.baseWeights)
                       .map((m) => `${escapeHtml(PARTY_MAP[m]?.short || m)}${vg.baseWeights[m] < 0.9995 ? ` (%${fmtSharePct(vg.baseWeights[m] * 100)})` : ''}`)
@@ -4562,7 +4743,13 @@ function renderProvinceProof(res, selReg = null) {
     htmlParts.push(`
       <div class="p-3 rounded-xl bg-teal-50/60 border border-teal-200 shadow-xs">
         <div class="font-bold text-teal-950 mb-1 flex items-center justify-between gap-1">
-          <span>Oy Grupları · ${res.voteGroupBreakdown.some((x) => x.isCluster) ? '3 Aşamalı (Küme → Grup → Parti)' : '2 Aşamalı'} İl Dağıtımı${multiLayer ? ' (katman sonuçları, belirsizlik öncesi)' : ''}</span>
+          <span>Oy Grupları · ${
+            res.voteGroupBreakdown.some((x) => x.isSection)
+              ? '4 Aşamalı (Küme → Bölme → Grup → Parti)'
+              : res.voteGroupBreakdown.some((x) => x.isCluster)
+                ? '3 Aşamalı (Küme → Grup → Parti)'
+                : '2 Aşamalı'
+          } İl Dağıtımı${multiLayer ? ' (katman sonuçları, belirsizlik öncesi)' : ''}</span>
           <span class="text-[10px] font-semibold text-teal-800 shrink-0">Grup → Parti</span>
         </div>
         <div class="mb-1">${renderVoteGroupBaseViewToggle('panel', voteGroupBaseViewPanel)}</div>
@@ -4590,7 +4777,7 @@ function renderProvinceProof(res, selReg = null) {
   const simLayers = sim.voteLayers || [];
   const layerBlendText = (l) =>
     l.hasGroups
-      ? `${l.hasClusters ? `Kümeler: ${blendText(l.swingSharpClusterPct)} · ` : ''}Gruplar: ${blendText(l.swingSharpGroupPct)} · Partiler: ${blendText(l.swingSharpPct)}`
+      ? `${l.hasClusters ? `Kümeler: ${blendText(l.swingSharpClusterPct)} · ` : ''}${l.hasSections ? `Bölmeler: ${blendText(l.swingSharpSectionPct)} · ` : ''}Gruplar: ${blendText(l.swingSharpGroupPct)} · Partiler: ${blendText(l.swingSharpPct)}`
       : blendText(l.swingSharpPct);
   const blendBadgeText = simLayers.length > 1
     ? `${simLayers.length} katman`
@@ -4647,7 +4834,7 @@ function renderProvinceProof(res, selReg = null) {
                 .map((l) => `<strong>${escapeHtml(l.name)}</strong> %${(l.share * 100).toFixed(1)} (${layerBlendText(l)})`)
                 .join(' · ')}.${state.uncertaintyProvince > 0 ? ` Birleşik sonuca il belirsizliği ittifaklar arası → ittifak içi uygulandı.` : ''}`
             : sim.hasMultiMemberVoteGroup
-            ? `2 aşamalı grup dağılımı (${blendBadgeText}) + IPF (${sim.ipfStage1Iterations}+${sim.ipfStage2Iterations} iterasyon) uygulandı.`
+            ? `${simLayers.some((l) => l.hasSections) ? 4 : simLayers.some((l) => l.hasClusters) ? 3 : 2} aşamalı grup dağılımı (${blendBadgeText}) + IPF (${sim.ipfStage1Iterations}+${sim.ipfStage2Iterations} iterasyon) uygulandı.`
             : `İl dağılımı (${blendBadgeText}) + IPF (${sim.ipfIterations} iterasyon) uygulandı.`
         }
       </p>

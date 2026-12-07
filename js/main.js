@@ -842,7 +842,7 @@ function applyPreset(presetName) {
     state.ipfEnabled = true;
     state.alliances = [];
     state.voteLayers = [
-      { id: 'vl_1', name: 'Katman 1', weight: 100, swingSharpRatio: 50, swingSharpRatioGroups: 50, swingSharpRatioClusters: 50, groups: [], clusters: [] },
+      { id: 'vl_1', name: 'Katman 1', weight: 100, swingSharpRatio: 50, swingSharpRatioGroups: 50, swingSharpRatioClusters: 50, swingSharpRatioSections: 50, groups: [], clusters: [] },
     ];
     state.nextVoteLayerSeq = 2;
     populateMapPartySelectorsOnce();
